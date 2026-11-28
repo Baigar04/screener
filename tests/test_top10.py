@@ -26,12 +26,15 @@ def test_filtro_corto():
     idx = pd.date_range("2020-01-03", periods=60, freq="W-FRI")
     sube = pd.Series(np.linspace(100, 160, 60), index=idx)
     baja = pd.Series(np.linspace(160, 100, 60), index=idx)
+    sube = sube * (1 + 0.01 * np.sin(np.arange(60)))          # algo de volatilidad
     vertical = sube.copy()
     vertical.iloc[-1] = sube.iloc[-2] * 1.6
-    P = pd.DataFrame({"sube": sube, "baja": baja, "vertical": vertical})
+    cohete = pd.Series(np.geomspace(10, 100, 60), index=idx)   # +100 % largo en 26 semanas: fuera (lotería)
+    P = pd.DataFrame({"sube": sube, "baja": baja, "vertical": vertical, "cohete": cohete})
     Bm = pd.DataFrame({k: pd.Series(100.0, index=idx) for k in P.columns})
-    ok, rel = T.señales_corto(P, Bm)
-    assert bool(ok["sube"].iloc[-1]) and not bool(ok["baja"].iloc[-1]) and not bool(ok["vertical"].iloc[-1])
+    ok, rel, orden = T.señales_corto(P, Bm)
+    assert bool(ok["sube"].iloc[-1]) and not bool(ok["baja"].iloc[-1]) and not bool(ok["vertical"].iloc[-1]) and not bool(ok["cohete"].iloc[-1])
+    assert orden["sube"].iloc[-1] > 0
     assert not bool(ok["sube"].iloc[30])     # aún sin 40 semanas de media
 
 

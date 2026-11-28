@@ -3,16 +3,16 @@
 "use strict";
 const H = window.SCR;
 const { esc, nf, sgn, fmtDate, store } = H;
-const T = { val: undefined, ins: undefined, idx: {}, loading: false };
+const T = { val: undefined, ins: undefined, top: undefined, idx: {}, loading: false };
 
 async function ensure() {
   if (T.loading || T.val !== undefined) return;
   T.loading = true;
   const get = async (f) => { try { const r = await fetch(`data/${f}?t=${Date.now()}`, { cache: "no-store" }); return r.ok ? await r.json() : null; } catch { return null; } };
   const ix = ["IDX_SP500", "IDX_STOXX50", "IDX_IBEX"];
-  const res = await Promise.all([get("validacion.json"), get("insiders.json"), ...ix.map((f) => get(`p/${f}.json`))]);
-  [T.val, T.ins] = res;
-  ix.forEach((f, i) => { T.idx[f] = res[2 + i]; });
+  const res = await Promise.all([get("validacion.json"), get("insiders.json"), get("top10.json"), ...ix.map((f) => get(`p/${f}.json`))]);
+  [T.val, T.ins, T.top] = res;
+  ix.forEach((f, i) => { T.idx[f] = res[3 + i]; });
   T.loading = false;
   if (H.S.view === "hoy") H.render();
 }
@@ -302,6 +302,46 @@ function lecturaDia() {
   return `${H.ui.lectura(frases, "Lectura del día")}${vig ? `<div class="method">Qué vigilar: ${esc(vig)}</div>` : ""}`;
 }
 
+/* ---------- R4 · top 10 por plazo (reglas fijadas antes de mirar; ver top10.py) ---------- */
+function curvaSvg(c) {
+  if (!c || c.length < 3) return "";
+  const xs = c.map((x) => [x[1], x[2]]).flat().filter((v) => v != null), lo = Math.min(0, ...xs), hi = Math.max(0, ...xs), w = 220, h = 54;
+  const y = (v) => h - 4 - ((v - lo) / (hi - lo || 1)) * (h - 8), x = (i) => (i / (c.length - 1)) * w;
+  const line = (k) => c.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p[k]).toFixed(1)}`).join("");
+  return `<svg class="t10-svg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="Exceso acumulado frente a su índice: lista y media de elegibles">
+    <line x1="0" x2="${w}" y1="${y(0).toFixed(1)}" y2="${y(0).toFixed(1)}" class="z"/><path d="${line(2)}" class="u"/><path d="${line(1)}" class="l"/></svg>`;
+}
+function segLinea(sg) {
+  if (!sg) return "";
+  const S = sg.serie || [], last = S[S.length - 1], cur = sg.en_curso || {};
+  if (!S.length) return `<div class="t10-seg">Seguimiento: empieza a medirse desde el ${fmtDate(sg.desde)}${cur.ex != null ? ` · esta semana ${sgn(cur.ex, 1)} % frente a sus índices` : ""}.</div>`;
+  return `<div class="t10-seg">Desde el ${fmtDate(sg.desde)} (${S.length} ${S.length === 1 ? "semana" : "semanas"}): <b class="${last[3] >= 0 ? "pos" : "neg"}">${sgn(last[3], 1)} %</b> frente a sus índices${cur.ex != null ? ` · semana en curso ${sgn(cur.ex, 1)} %` : ""}.</div>`;
+}
+function top10() {
+  const D = T.top;
+  if (D === undefined) return `<div class="skel" style="height:220px"></div>`;
+  if (!D?.listas) return `<div class="hint">Las listas se publican con la próxima actualización.</div>`;
+  const L = D.listas, SG = D.seguimiento || {}, MN = D.nombres_mercado || {};
+  const row = (i, it, met) => `<li><span class="t10-n">${i + 1}</span><span class="t10-s"><button class="link-btn" data-sym="${esc(it.sym)}"><b>${esc(it.sym)}</b></button><i>${esc(it.nombre || "")}</i></span><span class="t10-m num">${met}</span></li>`;
+  const ex = L.corto?.examen || {};
+  const exTxt = ex.n ? `Examen ${String(ex.desde || "").slice(0, 4)}-${String(ex.hasta || "").slice(0, 4)} (${ex.n} trimestres, coste ${nf(ex.coste, 1)} % cada uno): frente a la media de valores elegibles, <b class="${ex.media >= 0 ? "pos" : "neg"}">${sgn(ex.media, 2)} %</b> por trimestre (t ${nf(ex.t, 1)}; años en positivo ${nf(ex.anios_pos, 0)} %). ${ex.aprueba ? "Supera el criterio fijado antes de mirar." : "No supera el criterio fijado antes de mirar (t ≥ 2 y 60 % de años en positivo)."}` : "Sin examen disponible.";
+  const corto = L.corto ? `<div class="t10-c"><div class="t10-h"><b>Corto · 3 meses</b>${ex.aprueba ? '<span class="ui-pill ok">Filtro con ventaja en el examen</span>' : '<span class="ui-pill nu">Filtro · sin ventaja demostrada</span>'}</div>
+      <ol class="t10-l">${(L.corto.items || []).map((it, i) => row(i, it, `${sgn(it.rel26, 0)} %<em>vs su índice, 26 s</em>`)).join("") || '<li class="hint">Ningún valor cumple hoy el filtro.</li>'}</ol>
+      ${segLinea(SG.corto)}
+      ${H.ui.exp(`<p><b>Regla.</b> ${esc(D.reglas?.corto || "")}</p><p>${exTxt}</p>${curvaSvg(ex.curva)}<div class="t10-ley"><span class="l">lista</span><span class="u">media de elegibles</span> · exceso acumulado frente a su índice</div><p>Frente a su índice: la lista ${sgn(ex.lista_vs_indice, 2)} % por trimestre y la media de elegibles ${sgn(ex.media_vs_indice, 2)} %. Los valores son los que cotizan hoy (sesgo de supervivencia): por eso la comparación que decide es contra la media de elegibles, que arrastra el mismo sesgo. Hoy pasan el filtro ${L.corto.n_filtro} valores.</p>`, "Regla, examen y cómo leerla")}</div>` : "";
+  const lab = L.medio?.laboratorio || {};
+  const medio = L.medio ? `<div class="t10-c"><div class="t10-h"><b>Medio · 12 meses</b><span class="ui-pill nu">Ordenación · sin ventaja demostrada</span></div>
+      <ol class="t10-l">${(L.medio.items || []).map((it, i) => row(i, it, `${nf(it.nota, 0)}<em>nota${it.base != null ? ` · tasa base ${nf(it.base, 0)} %` : ""}</em>`)).join("")}</ol>
+      ${segLinea(SG.medio)}
+      ${H.ui.exp(`<p><b>Regla.</b> ${esc(D.reglas?.medio || "")}</p><p>La «tasa base» es cuántos valores de su bolsa baten a su índice en 12 meses: la referencia mientras no haya un modelo validado. La nota no puede examinarse con 10 años de historia porque necesita las cuentas tal como se conocían en cada fecha (bloque 5b). El Laboratorio la midió en ${lab.valores ?? "—"} valores durante ${lab.meses ?? "—"} meses (${esc(lab.horizonte || "")}): diferencial neto ${lab.ls_neto_anual != null ? sgn(lab.ls_neto_anual, 1) + " % anual" : "—"}, t ${lab.ic_t != null ? nf(lab.ic_t, 1) : "—"}. No llega a los 60 meses exigidos: es una ordenación, no una ventaja demostrada.</p>`, "Regla y evidencia")}</div>` : "";
+  const lg = L.largo;
+  const largo = lg ? `<div class="t10-c"><div class="t10-h"><b>Largo · 3-5 años</b><span class="ui-pill te">Apuesta razonada · sin examen</span></div>
+      <ol class="t10-l">${(lg.items || []).map((it, i) => row(i, it, `${sgn(it.up, 0)} %<em>descuenta ${sgn(it.g_desc, 1)} % · historia ${sgn(it.g_hist, 1)} %</em>`)).join("")}</ol>
+      ${segLinea(SG.largo)}
+      ${H.ui.exp(`<p><b>Regla.</b> ${esc(D.reglas?.largo || "")}</p><p>La cifra es el margen del escenario base frente al precio; «descuenta» es el crecimiento anual de ventas a 5 años que pide el precio y «historia», el que ha tenido. Tienen escenarios ${lg.n_aplicables} valores; en ${lg.n_sobre_precio} el escenario base queda por encima del precio. Sin examen hasta tener cuentas «a fecha» (bloque 5b): es una apuesta razonada, se registra en el Diario como tal.</p>`, "Regla y cómo leerla")}</div>` : "";
+  return `<div class="t10">${corto}${medio}${largo}</div><div class="method keep">Listas por reglas fijadas antes de mirar; no son recomendaciones. Capitalización ≥ 2.000 M$, máximo 3 por sector · ${D.n_elegibles} valores elegibles · datos del ${fmtDate(D.generado?.slice(0, 10))}.</div>`;
+}
+
 function render() {
   ensure();
   window.SCREnsureUni?.();
@@ -316,6 +356,7 @@ function render() {
   return `<div class="pg-head"><h1>Hoy</h1><div class="pg-sub">${fecha.charAt(0).toUpperCase() + fecha.slice(1)} · ${dataStatus().replace(/<\/?div[^>]*>/g, "")}</div></div>
     ${window.SCRRisk?.strip?.() || ""}
     ${strip()}
+    ${sec("Top 10 por plazo", "tres listas con reglas fijas, su evidencia y su seguimiento", top10())}
     <div class="hgrid hy2">
       ${sec("Qué ha cambiado", "riesgo · notas · smart money", ok ? cambios(uni, Q) : wait)}
       ${sec("Avisos", "señales que cruzan su umbral", ok ? avisos(uni, Q) : wait)}

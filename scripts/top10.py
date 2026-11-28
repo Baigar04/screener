@@ -36,15 +36,25 @@ N = 10
 PASO = 13            # semanas por periodo del examen (≈ 3 meses)
 COSTE = 0.4          # % por periodo (rotación completa)
 EXAMEN = 2016
+VERSION = 2
+# v2 (28-nov, aprobada por Borja tras ver la v1 con datos reales): la v1 corta elegía valores «de lotería» (Moderna +388 % en 26 s) y su
+# examen aprobaba por unas pocas subidas extremas (51 % de aciertos) infladas por el sesgo de supervivencia; la v1 larga se pegaba al tope
+# del 200 % y elegía los mayores errores del método (anticipos de clientes, flujos atípicos). Cambios: ver REGLAS y CAMBIOS_V2.
+CAMBIOS_V2 = ("Segunda versión, rediseñada tras ver la primera con datos reales. Corta: se ordena por la subida frente a su índice dividida por su "
+              "volatilidad y se excluyen las subidas de más del 100 % en 26 semanas (la primera elegía valores de lotería y su examen aprobaba por unas "
+              "pocas subidas extremas, con un 51 % de aciertos). Larga: se ordena por el escenario bajista, se exigen 5 ejercicios y se excluyen los "
+              "precios que descuentan caídas de ventas de más del 5 % anual (la primera elegía los mayores errores del método).")
 REGLAS = {
-    "corto": "Precio por encima de su media de 40 semanas; media de 10 semanas por encima de la de 40; en 26 semanas ha subido más que su índice; "
-             "precio como mucho un 25 % sobre su media de 10 semanas; su bolsa sin «alerta» a 3 meses donde ese termómetro está validado. "
-             "Orden: cuánto ha batido a su índice en 26 semanas. Capitalización ≥ 2.000 M$, máximo 3 por sector.",
+    "corto": "Precio por encima de su media de 40 semanas; media de 10 semanas por encima de la de 40; en 26 semanas ha subido más que su índice, "
+             "pero no más de un 100 %; precio como mucho un 25 % sobre su media de 10 semanas; su bolsa sin «alerta» a 3 meses donde ese termómetro "
+             "está validado. Orden: subida frente a su índice en 26 semanas dividida por su volatilidad (premia subidas constantes, no saltos). "
+             "Capitalización ≥ 2.000 M$, máximo 3 por sector.",
     "medio": "Los 10 de mayor nota de ordenación con capitalización ≥ 2.000 M$, máximo 3 por sector. Al lado, la tasa base de su bolsa: "
              "cuántos valores de esa bolsa baten a su índice en 12 meses.",
-    "largo": "Mayor margen del escenario base frente al precio (motor de escenarios del Informe). Solo valores con escenarios aplicables, "
-             "4 o más ejercicios, valor bajista positivo y crecimiento descontado calculable; fuera eléctricas, inmobiliarias y telecos "
-             "(el método las mide mal) y márgenes de más del 200 % (probable error de datos). Capitalización ≥ 2.000 M$, máximo 3 por sector.",
+    "largo": "Mayor margen del escenario BAJISTA frente al precio (motor de escenarios del Informe): valores en los que incluso el caso pesimista "
+             "queda por encima del precio. Solo valores con escenarios aplicables y 5 o más ejercicios; el precio no puede descontar caídas de ventas "
+             "de más del 5 % anual (suele ser un flujo de caja atípico); fuera eléctricas, inmobiliarias y telecos (el método las mide mal) y "
+             "márgenes del escenario base de más del 200 % (probable error de datos). Capitalización ≥ 2.000 M$, máximo 3 por sector.",
 }
 
 
@@ -95,11 +105,14 @@ def alerta_en(hist, umbral, mes):
 
 
 def señales_corto(P, Bm):
-    """Indicadores semanales del filtro corto. P: precios; Bm: precio del índice de cada valor (mismas columnas)."""
+    """Indicadores semanales del filtro corto (v2). P: precios; Bm: precio del índice de cada valor (mismas columnas).
+    Devuelve (ok, rel, orden): rel = 26 s frente a su índice; orden = rel / volatilidad de 26 s del valor."""
     s10, s40 = P.rolling(10, min_periods=10).mean(), P.rolling(40, min_periods=40).mean()
-    rel = (P / P.shift(26) - 1) - (Bm / Bm.shift(26) - 1)
-    ok = (P > s40) & (s10 > s40) & (rel > 0) & (P <= 1.25 * s10)
-    return ok, rel
+    r26 = P / P.shift(26) - 1
+    rel = r26 - (Bm / Bm.shift(26) - 1)
+    vol = np.log(P).diff().rolling(26, min_periods=20).std() * math.sqrt(26)
+    ok = (P > s40) & (s10 > s40) & (rel > 0) & (r26 <= 1.0) & (P <= 1.25 * s10) & (vol > 0)
+    return ok, rel, rel / vol
 
 
 def stats_examen(dif, fechas):
@@ -175,7 +188,7 @@ def corto(elig, R, W, risk):
     idx = P.index.union(B.index)
     P, B = P.reindex(idx).ffill(limit=2), B.reindex(idx).ffill(limit=2)
     Bm = pd.DataFrame({s: B[bt[mk[s]]] for s in P.columns}, index=idx)
-    ok, rel = señales_corto(P, Bm)
+    ok, rel, orden = señales_corto(P, Bm)
     sector = {s: R[s].get("sector") for s in P.columns}
     mcap = {s: R[s]["mcap_usd"] for s in P.columns}
     term = {}
@@ -196,7 +209,7 @@ def corto(elig, R, W, risk):
                     return fin(tr[2].get("p")) and tr[2]["p"] >= tr[1]
                 return alerta_en(tr[0], tr[1], mes)
             c = [s for s in c if not alerta(s)]
-        c.sort(key=lambda s: (-rel.iat[i, P.columns.get_loc(s)], -mcap[s]))
+        c.sort(key=lambda s: (-orden.iat[i, P.columns.get_loc(s)], -mcap[s]))
         return tope_sector(c, sector)
 
     # examen
@@ -224,6 +237,7 @@ def corto(elig, R, W, risk):
         curva.append([f, r2(acl, 1), r2(acu, 1)])
         fin_ult = idx[j].date().isoformat()
     st = stats_examen(dif, per)
+    st["sesgo"] = True   # el examen no puede limpiar el sesgo de supervivencia: la lista queda «sin ventaja demostrada» aunque apruebe
     st.update({"desde": per[0] if per else None, "hasta": fin_ult,
                "lista_vs_indice": r2(np.mean(vs_idx)) if vs_idx else None, "media_vs_indice": r2(np.mean(univ)) if univ else None,
                "acierto": r2(100 * np.mean(np.array(dif) > 0), 0) if dif else None, "peor": r2(min(dif)) if dif else None,
@@ -231,7 +245,7 @@ def corto(elig, R, W, risk):
     # lista de hoy
     i = len(idx) - 1
     L = lista_en(i, vivo=True)
-    items = [{"sym": s, "rel26": r2(rel.iat[i, P.columns.get_loc(s)] * 100, 1), "mk": mk[s],
+    items = [{"sym": s, "rel26": r2(rel.iat[i, P.columns.get_loc(s)] * 100, 1), "orden": r2(orden.iat[i, P.columns.get_loc(s)], 2), "mk": mk[s],
               "sobre40": r2((P.iat[i, P.columns.get_loc(s)] / P[s].iloc[max(0, i - 39):i + 1].mean() - 1) * 100, 1)} for s in L]
     n_ok = int(ok.iloc[i].sum())
     pn = {s: float(P[s].iloc[i]) for s in P.columns if fin(P[s].iloc[i])}
@@ -276,7 +290,7 @@ def largo(elig, R, stress, macro):
         if "na" in e:
             motivos[e["na"]] = motivos.get(e["na"], 0) + 1
             continue
-        if e["n"] + 1 < 4 or not (e["S"][0]["px"] > 0) or "g" not in e["gi"]:
+        if e["n"] + 1 < 5 or not (e["S"][0]["px"] > 0) or "g" not in e["gi"] or e["gi"]["g"] < -5:
             motivos["filtro"] = motivos.get("filtro", 0) + 1
             continue
         up = e["S"][1]["up"]
@@ -284,9 +298,9 @@ def largo(elig, R, stress, macro):
             motivos["margen > 200 %"] = motivos.get("margen > 200 %", 0) + 1
             continue
         res[s] = e
-    c = sorted(res, key=lambda s: (-res[s]["S"][1]["up"], -R[s]["mcap_usd"]))
+    c = sorted(res, key=lambda s: (-res[s]["S"][0]["up"], -R[s]["mcap_usd"]))
     L = tope_sector(c, {s: R[s].get("sector") for s in c})
-    items = [{"sym": s, "up": r2(res[s]["S"][1]["up"], 0), "base": r2(res[s]["S"][1]["px"]), "bajista": r2(res[s]["S"][0]["px"]),
+    items = [{"sym": s, "up": r2(res[s]["S"][1]["up"], 0), "up_bajista": r2(res[s]["S"][0]["up"], 0), "base": r2(res[s]["S"][1]["px"]), "bajista": r2(res[s]["S"][0]["px"]),
               "g_desc": r2(res[s]["gi"]["g"], 1), "g_hist": r2(res[s]["cg"], 1), "fuente": res[s]["src"]} for s in L]
     positivos = sum(1 for e in res.values() if e["S"][1]["up"] > 0)
     return {"items": items, "n_aplicables": len(res), "n_sobre_precio": positivos, "descartes": motivos}
@@ -302,7 +316,7 @@ def main():
     risk, prob, stress, macro = load("risk.json"), load("prob.json"), load("stress.json"), load("macro.json")
     score, lab = load("score.json"), load("lab.json")
     W = load_weekly(sorted(set(R) | {t for c in BENCH.values() for t, _ in c}))
-    out = {"generado": NOW.isoformat(timespec="seconds"), "errores": ERRORS, "reglas": REGLAS, "mcap_min": MCAP_MIN,
+    out = {"generado": NOW.isoformat(timespec="seconds"), "version": VERSION, "cambios_v2": CAMBIOS_V2, "errores": ERRORS, "reglas": REGLAS, "mcap_min": MCAP_MIN,
            "n_elegibles": len(elig), "nombres_mercado": NOMBRE, "listas": {}}
     pn, bn, btk = {}, {}, {}
     try:
