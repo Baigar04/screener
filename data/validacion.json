@@ -1,5 +1,5 @@
 {
- "generado": "2026-11-28T12:26:18+00:00",
+ "generado": "2026-11-28T18:18:18+00:00",
  "ficheros": {
   "macro.json": {
    "estado": "ok",
@@ -7,7 +7,7 @@
   },
   "universe.json": {
    "estado": "ok",
-   "detalle": "4325 valores · 4302/4312 precios al día"
+   "detalle": "4325 valores · 4301/4311 precios al día"
   },
   "sectors.json": {
    "estado": "ok",
@@ -39,7 +39,7 @@
   },
   "geo.json": {
    "estado": "ok",
-   "detalle": "GPR 150.5 (p91) · 44 países · 4 pistas · 4031 valores"
+   "detalle": "GPR 150.5 (p91) · 44 países · 4 pistas · 4030 valores"
   },
   "stress.json": {
    "estado": "ok",
@@ -48,6 +48,10 @@
   "prob.json": {
    "estado": "ok",
    "detalle": "12 mercados · 0 validados · 4034 valores"
+  },
+  "top10.json": {
+   "estado": "ok",
+   "detalle": "corto 10 · medio 10 · largo 10 · examen corto: no aprueba"
   },
   "smart.json": {
    "estado": "ok",
