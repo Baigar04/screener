@@ -257,6 +257,31 @@ def v_prob(d, prev):
     return f"{len(M)} mercados · {sum(1 for m in M.values() if (m.get('examen') or {}).get('validado'))} validados · {len(V)} valores"
 
 
+def v_top10(d, prev):
+    check_generado(d, "top10.json")
+    L = d.get("listas") or {}
+    check(set(L) & {"corto", "medio", "largo"}, "top10.json: sin listas")
+    for k, x in L.items():
+        it = x.get("items") or []
+        check(len(it) <= 10 and len({i.get("sym") for i in it}) == len(it), f"top10.json: lista {k} con más de 10 o repetidos")
+        sec = {}
+        for i in it:
+            sec[i.get("sector")] = sec.get(i.get("sector"), 0) + 1
+        check(all(v <= 3 for v in sec.values()), f"top10.json: lista {k} con más de 3 por sector")
+    ex = (L.get("corto") or {}).get("examen") or {}
+    if ex.get("aprueba"):
+        check(ex.get("media", 0) > 0 and ex.get("t", 0) >= 2 and ex.get("anios_pos", 0) >= 60, "top10.json: examen aprobado sin cumplir el criterio")
+    for i in (L.get("largo") or {}).get("items") or []:
+        check(finite(i.get("up")) and -100 < i["up"] <= 200 and finite(i.get("bajista")) and i["bajista"] > 0, f"top10.json: valor imposible en la lista larga ({i.get('sym')})")
+    for k, sg in (d.get("seguimiento") or {}).items():
+        for row in sg.get("serie") or []:
+            check(len(row) == 5 and finite(row[2]) and abs(row[2]) < 60, f"top10.json: semana imposible en el seguimiento de {k}")
+        if prev:
+            pv = ((prev.get("seguimiento") or {}).get(k) or {}).get("serie") or []
+            check(len(sg.get("serie") or []) >= len(pv), f"top10.json: el seguimiento de {k} ha perdido semanas")
+    return " · ".join(f"{k} {len(x.get('items') or [])}" for k, x in L.items()) + f" · examen corto: {'aprueba' if ex.get('aprueba') else 'no aprueba'}"
+
+
 def v_insiders(d, prev):
     check_generado(d, "insiders.json")
     O, P = d.get("ops"), d.get("por_valor")
@@ -315,6 +340,7 @@ RULES = {
     "geo.json": v_geo,
     "stress.json": v_stress,
     "prob.json": v_prob,
+    "top10.json": v_top10,
     "smart.json": v_smart,
     "lab.json": v_lab,
     "fund_cache.json": v_dict("fund_cache.json"),

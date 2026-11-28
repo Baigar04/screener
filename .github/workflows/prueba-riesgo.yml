@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       pasos:
-        description: "Pasos separados por comas: universo, riesgo, geo, estres, prob, muestra (datos publicados de valores de ejemplo), tipos10"
+        description: "Pasos separados por comas: universo, riesgo, geo, estres, prob, muestra (datos publicados de valores de ejemplo), tipos10, top10 (con los datos publicados)"
         default: "riesgo,geo,estres"
 permissions:
   contents: read
@@ -51,6 +51,26 @@ jobs:
       - name: Bono a 10 años por divisa (R3)
         if: contains(inputs.pasos, 'tipos10')
         run: cd scripts && python -c "import json, fetch_stress as S; print('TIPOS10', json.dumps(S.tipos10(), ensure_ascii=False)); print('ERRORES', S.ERRORS)"
+      - name: Top 10 por plazo con los datos publicados (R4)
+        if: contains(inputs.pasos, 'top10')
+        run: |
+          mkdir -p data/t
+          for f in universe.json stress.json risk.json prob.json macro.json score.json lab.json; do curl -fsSL "https://baigar04.github.io/screener/data/$f" -o "data/$f" || true; done
+          python - <<'PY'
+          import json, urllib.request, concurrent.futures as cf
+          U = json.load(open("data/universe.json"))["filas"]
+          S = [r["sym"] for r in U if (r.get("mcap_usd") or 0) >= 2e9]
+          def get(s):
+              try:
+                  open(f"data/t/{s}.json", "wb").write(urllib.request.urlopen(f"https://baigar04.github.io/screener/data/t/{s}.json", timeout=30).read())
+              except Exception:
+                  pass
+          with cf.ThreadPoolExecutor(16) as ex:
+              list(ex.map(get, S))
+          print("cuentas descargadas:", len(S))
+          PY
+          python scripts/top10.py
+          echo "TOP10B64:$(gzip -c data/top10.json | base64 -w0)"
       - name: Muestra de datos publicados (para probar la web con cifras reales)
         if: contains(inputs.pasos, 'muestra')
         run: |
