@@ -54,3 +54,9 @@ def test_seguimiento_semanal_encadenado():
     assert seg["serie"][0][2] == 5.0 and seg["foto"]["items"][0][0] == "B"
     seg = T.seguir(seg, [("B", "IDX")], {"B": 22.0}, {"IDX": 52.5}, "2026-W50", "2026-12-12")
     assert seg["serie"][1][2] == 10.0 and abs(seg["serie"][1][3] - 15.5) < 1e-9
+
+
+def test_fuera_preferentes_de_taiwan():
+    U = [{"sym": "2882B.TW", "mcap_usd": 5e9, "mercado": "Taiwán"}, {"sym": "2882.TW", "mcap_usd": 5e9, "mercado": "Taiwán"}]
+    assert all(not T.PREFERENTE.match(r["sym"]) for r in T.preparar(U)[0])
+    assert T.PREFERENTE.match("2881B.TW") and not T.PREFERENTE.match("2330.TW")

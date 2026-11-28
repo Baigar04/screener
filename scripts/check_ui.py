@@ -486,6 +486,30 @@ def r1(pg, base):
     check("R1: noticias desplegables en la ficha", nd >= 1 or "Sin noticias" in (pg.text_content("#view") or ""), f"{nd} noticias")
 
 
+def r4(pg, base):
+    """R4: top 10 por plazo en la portada, con su regla, su evidencia y su seguimiento."""
+    pg.set_viewport_size({"width": 1440, "height": 900})
+    pg.goto(base + "#/hoy")
+    pg.wait_for_selector("#view .t10", timeout=60000)
+    pg.wait_for_timeout(1500)
+    t = pg.text_content("#view .t10") or ""
+    check("R4: las tres listas en la portada", all(x in t for x in ("Corto · 3 meses", "Medio · 12 meses", "Largo · 3-5 años")), t[:120])
+    n = pg.locator(".t10 .t10-l li [data-sym]").count()
+    check("R4: hasta 30 valores enlazados a su ficha", 15 <= n <= 30, str(n))
+    check("R4: ninguna lista se presenta con ventaja sin examen limpio", "sin ventaja demostrada" in t and "Apuesta razonada" in t and "con ventaja" not in t)
+    check("R4: regla y evidencia desplegables", pg.locator(".t10 details.ui-det").count() >= 3)
+    check("R4: seguimiento visible", "Seguimiento" in t or "frente a sus índices" in t)
+    sym = pg.locator(".t10 .t10-l li [data-sym]").first.get_attribute("data-sym")
+    pg.locator(".t10 .t10-l li [data-sym]").first.click()
+    pg.wait_for_timeout(2500)
+    check("R4: clic en un valor abre su ficha", pg.evaluate("window.SCR.S.ficha && window.SCR.S.ficha.sym") == sym, str(sym))
+    pg.set_viewport_size({"width": 390, "height": 844})
+    pg.goto(base + "#/hoy")
+    pg.wait_for_timeout(3500)
+    check("R4: portada sin desborde a 390 px", pg.evaluate("document.documentElement.scrollWidth") <= 392)
+    pg.set_viewport_size({"width": 1366, "height": 900})
+
+
 def r3(pg, base):
     """R3: horizonte largo con escenarios, apuesta razonada (rearme en la cesta de defensa) y PDF del Informe."""
     pg.set_viewport_size({"width": 1440, "height": 900})
@@ -597,7 +621,7 @@ def main():
         errs = []
         where = ["inicio"]
         pg.on("pageerror", lambda e: errs.append(f"{where[0]}: {e}"))
-        for fn in (fichas, navegacion, movil, fase2, tanda2, fase5, fase6, fase7, fase9, diseno1, diseno3, ranking, grafico, riesgo, geopolitica, escenarios, r1, r2, r3):
+        for fn in (fichas, navegacion, movil, fase2, tanda2, fase5, fase6, fase7, fase9, diseno1, diseno3, ranking, grafico, riesgo, geopolitica, escenarios, r1, r2, r3, r4):
             try:
                 fn(pg, base)
             except Exception as e:  # noqa: BLE001

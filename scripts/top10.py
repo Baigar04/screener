@@ -15,6 +15,7 @@ de los stress tests. Salida: data/top10.json.
 import json
 import math
 import os
+import re
 import sys
 import urllib.request
 from datetime import datetime, timezone
@@ -163,8 +164,11 @@ def seguir(prev, lista, precio_now, bench_now, semana, fecha):
 
 
 # ---------------------------------------------------------------- listas
+PREFERENTE = re.compile(r"^\d{4}[A-Z]\.TW$")   # acciones preferentes de Taiwán (2882B.TW…): renta casi fija, no acciones ordinarias
+
+
 def preparar(U):
-    elig = [r for r in U if fin(r.get("mcap_usd")) and r["mcap_usd"] >= MCAP_MIN and mercado_prob(r) in BENCH]
+    elig = [r for r in U if fin(r.get("mcap_usd")) and r["mcap_usd"] >= MCAP_MIN and mercado_prob(r) in BENCH and not PREFERENTE.match(r["sym"])]
     return elig, {r["sym"]: r for r in elig}
 
 
