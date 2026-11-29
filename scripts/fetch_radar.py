@@ -27,6 +27,9 @@ NOW = datetime.now(timezone.utc)
 ERRORS = []
 UA = "ScreenerPersonal/1.0 (investigacion personal; contacto via GitHub Baigar04/screener)"
 DESDE = "2016-01-01"
+SITE = os.environ.get("SITE_URL", "https://baigar04.github.io/screener/")
+GD_MAX = 6            # temas de GDELT por actualización
+GD_SEG = 420          # tope de tiempo para GDELT (s)
 VENTANA = 156          # semanas de historia para el percentil del nivel
 PASO_T = 13            # semanas para la tendencia
 FASES = ["Euforia", "Agotamiento", "Aceleración", "Incipiente", "Reposo"]
@@ -132,13 +135,13 @@ def gdelt(consulta):
     url = (f"https://api.gdeltproject.org/api/v2/doc/doc?query={q}&mode=timelinevolraw&format=json"
            f"&startdatetime=20170101000000&enddatetime={NOW.strftime('%Y%m%d')}000000")
     last = None
-    for i in range(4):   # GDELT limita a una consulta cada 5 s y responde 429 a ráfagas: espera creciente
+    for i in range(2):   # GDELT limita a una consulta cada 5 s y responde 429 a ráfagas
         try:
             j = json.loads(http_get(url, ua=UA, timeout=90, tries=1))
             break
         except Exception as e:  # noqa: BLE001
             last = e
-            time.sleep(20 * (i + 1))
+            time.sleep(30)
     else:
         raise RuntimeError(str(last))
     out = {}
@@ -148,6 +151,35 @@ def gdelt(consulta):
             out[f"{d[:4]}-{d[4:6]}-{d[6:8]}"] = out.get(f"{d[:4]}-{d[4:6]}-{d[6:8]}", 0) + (x.get("value") or 0)
         break
     return out
+
+
+def gdelt_rotacion():
+    """GDELT limita las consultas por IP y las máquinas de GitHub son compartidas: cada actualización pide como mucho
+    GD_MAX temas (los de dato más antiguo), con un tope de tiempo, y reutiliza para el resto la serie publicada."""
+    prev = {}
+    try:
+        prev = (json.loads(http_get(SITE + "data/radar.json", ua=UA, tries=2)).get("cache_gdelt") or {})
+    except Exception as e:  # noqa: BLE001
+        log("Sin radar.json publicado:", str(e)[:80])
+    orden = sorted([t[0] for t in TEMAS], key=lambda k: (prev.get(k) or {}).get("fecha", ""))
+    cache, t0, n = dict(prev), time.time(), 0
+    for tid in orden:
+        if n >= GD_MAX or time.time() - t0 > GD_SEG:
+            break
+        consulta = next(t[3] for t in TEMAS if t[0] == tid)
+        try:
+            w = semanal(gdelt(consulta))
+            cache[tid] = {"fecha": NOW.date().isoformat(), "desde": w.index[0].date().isoformat(), "v": [int(x) for x in w.values]}
+            n += 1
+        except Exception as e:  # noqa: BLE001
+            ERRORS.append({"fuente": "GDELT", "serie": tid, "motivo": str(e)[:150] + (" (se usa la serie publicada)" if tid in prev else "")})
+        time.sleep(10)
+    log(f"GDELT: {n} temas actualizados en {time.time() - t0:.0f} s; resto desde la serie publicada")
+    out = {}
+    for k, c in cache.items():
+        idx = pd.date_range(c["desde"], periods=len(c["v"]), freq="W-FRI")
+        out[k] = pd.Series(c["v"], index=idx, dtype=float)
+    return out, cache
 
 
 def trends(termino):
@@ -163,6 +195,11 @@ def trends(termino):
 
 
 def trends_disponible():
+    """Probado el 29-nov desde GitHub: responde a la primera consulta y bloquea las siguientes (429; 1 de 14 temas). No se usa."""
+    return False, "bloquea las peticiones automáticas desde servidores: en la prueba del 29-nov respondió 1 de 14 consultas (código 429)"
+
+
+def _trends_sonda():
     try:
         from pytrends.request import TrendReq  # noqa: F401
     except ImportError:
@@ -290,6 +327,7 @@ def main():
     if acwi is None:
         raise RuntimeError("sin precios del ACWI")
     out_t, fuentes = [], {"wiki": 0, "gdelt": 0, "trends": 0}
+    GD, cache_gd = gdelt_rotacion()
     for tid, nombre, arts, consulta, patron, cands in TEMAS:
         ser = {}
         try:
@@ -305,19 +343,9 @@ def main():
             fuentes["wiki"] += 1
         except Exception as e:  # noqa: BLE001
             ERRORS.append({"fuente": "Wikipedia", "serie": tid, "motivo": str(e)[:150]})
-        try:
-            ser["gdelt"] = sin_picos(semanal(gdelt(consulta)))
+        if tid in GD and len(GD[tid]):
+            ser["gdelt"] = sin_picos(GD[tid])
             fuentes["gdelt"] += 1
-        except Exception as e:  # noqa: BLE001
-            ERRORS.append({"fuente": "GDELT", "serie": tid, "motivo": str(e)[:150]})
-        time.sleep(8)   # GDELT pide una consulta cada 5 s
-        if tr_ok:
-            try:
-                ser["trends"] = trends(TRENDS[tid])
-                fuentes["trends"] += 1
-            except Exception as e:  # noqa: BLE001
-                ERRORS.append({"fuente": "Google Trends", "serie": tid, "motivo": str(e)[:150]})
-            time.sleep(10)
         nt = {k: nivel_tendencia(s) for k, s in ser.items() if len(s) > VENTANA + 10}
         idx = acwi.index
         if nt:
@@ -368,7 +396,8 @@ def main():
                        "gdelt": {"temas": fuentes["gdelt"], "fuente": "GDELT DOC 2.0, volumen de artículos en inglés", "desde": "2017-01-01"},
                        "trends": {"ok": tr_ok, "motivo": tr_motivo, "temas": fuentes["trends"], "fuente": "Google Trends (pytrends), interés semanal 0-100 a 5 años"}},
            "limpieza": "Wikipedia como cuota de las visitas totales (por millón); semanas más de 5 veces por encima de su mediana de 26 semanas se llevan a ese límite (tráfico automático).",
-           "precios": "Yahoo Finance semanal con dividendos; cesta con igual peso frente al MSCI ACWI (ACWI)."}
+           "precios": "Yahoo Finance semanal con dividendos; cesta con igual peso frente al MSCI ACWI (ACWI).",
+           "cache_gdelt": cache_gd}
     json.dump(res, open(os.path.join(DATA, "radar.json"), "w"), ensure_ascii=False, separators=(",", ":"))
     log(f"radar.json escrito · {len(out_t)} temas · {len(ERRORS)} errores")
     return 0

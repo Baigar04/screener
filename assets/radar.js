@@ -28,7 +28,7 @@ function spark(vals, w = 120, h = 28, cls = "rd-sp") {
   return `<svg class="${cls}" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true"><path d="${d}"/></svg>`;
 }
 function chart(t) {
-  const S = t.serie || {}, F = S.fechas || [], W = 640, Hh = 170, L = 34, Rr = 36, T = 10, B = 20, n = F.length - 1;
+  const S = t.serie || {}, F = S.fechas || [], W = 640, Hh = 170, L = 34, Rr = 52, T = 10, B = 20, n = F.length - 1;
   if (n < 10) return "";
   const x = (i) => L + (i / n) * (W - L - Rr), yN = (v) => T + (1 - v / 100) * (Hh - T - B);
   const cs = (S.cesta || []).filter((v) => v != null), clo = Math.min(0, ...cs), chi = Math.max(0, ...cs), yC = (v) => T + (1 - (v - clo) / (chi - clo || 1)) * (Hh - T - B);
@@ -36,7 +36,7 @@ function chart(t) {
   let o = [90, 50, 10].map((v) => `<line x1="${L}" x2="${W - Rr}" y1="${yN(v)}" y2="${yN(v)}" class="g"/><text x="${L - 5}" y="${yN(v) + 3}" text-anchor="end">${v}</text>`).join("");
   o += `<polyline points="${path(S.nivel || [], yN)}" class="n"/><polyline points="${path(S.cesta || [], yC)}" class="c"/>`;
   o += `<text x="${W - Rr + 4}" y="${yC(cs[cs.length - 1] ?? 0) + 3}" class="cl">${pc(cs[cs.length - 1])}</text>`;
-  for (let i = 0; i <= n; i += 52) o += `<text x="${x(i).toFixed(1)}" y="${Hh - 5}" text-anchor="middle">${F[i].slice(0, 4)}</text>`;
+  F.forEach((f, i) => { if (i > 2 && i < n - 2 && f.slice(0, 4) !== F[i - 1].slice(0, 4)) o += `<text x="${x(i).toFixed(1)}" y="${Hh - 5}" text-anchor="middle">${f.slice(0, 4)}</text>`; });
   return `<svg class="rd-ch" viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Nivel de atención (percentil) y cesta frente al ACWI, 3 años">${o}</svg>
     <div class="rd-ley"><span class="n">nivel de atención (percentil 0-100)</span><span class="c">cesta frente al ACWI desde hace 3 años</span></div>`;
 }
@@ -91,7 +91,7 @@ function render() {
   return `${head}
     ${H.ui.lectura(frases, "Lectura del radar")}
     <div class="rd-cnt">${cnt.map(([f, n]) => `${pill(f, FASE)} <b>${n}</b>`).join(" · ")}</div>
-    <section class="fbox"><header><h2>Temas</h2><span class="fbox-r">pulsa un tema para ver su detalle</span></header><div class="tbl-wrap"><table class="ft rd-t">
+    <section class="fbox"><header><h2>Temas</h2><span class="fbox-r">pulsa un tema para ver su detalle</span></header><div class="tbl-wrap rd-wrap"><table class="ft rd-t">
       <thead><tr><th>Tema</th><th>Fase</th><th>Semáforo</th><th class="num" data-tip="Percentil de la atención de las últimas 4 semanas dentro de los 3 años anteriores">Nivel</th><th class="num" data-tip="Cambio de la atención frente a hace 13 semanas">Tendencia</th><th>Atención 3 años</th><th class="num">Cesta 26 s</th><th class="num">Cesta 52 s</th><th class="num">Ventas</th><th class="num" data-tip="Cuántas de las 7 grandes lo mencionan claramente más que hace un año en sus informes a la SEC">7 grandes</th></tr></thead>
       <tbody>${rows}</tbody></table></div></section>
     <section class="fbox"><header><h2>Las 7 grandes: inversión</h2><span class="fbox-r">capex de 12 meses · SEC</span></header>${emp ? `<table class="ft rd-cx"><thead><tr><th>Empresa</th><th class="num">Capex 12 meses</th><th class="num">Frente al año anterior</th><th>Último informe</th></tr></thead><tbody>${emp}</tbody></table>` : '<div class="hint">Sin datos de la SEC en esta actualización.</div>'}</section>
