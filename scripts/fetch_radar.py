@@ -1,0 +1,317 @@
+"""Ra1 · Radar de modas: atención por tema (Wikipedia, GDELT, Google Trends si responde), cesta de valores frente al ACWI,
+crecimiento de ventas, fase del ciclo, semáforo fundamento/especulación y las 7 grandes como origen (menciones en sus informes
+a la SEC e inversión trimestral).
+
+Reglas fijadas el 29-nov-2026 antes de descargar ningún dato (documento del proyecto «claude/radar-ra1-reglas.md»).
+Solo contexto: no entra en nota, valoración, etiqueta del Informe ni listas (decisión de Borja, 28-nov).
+Salida: data/radar.json.
+"""
+import json
+import math
+import os
+import re
+import sys
+import time
+import urllib.parse
+from datetime import date, datetime, timedelta, timezone
+
+import numpy as np
+import pandas as pd
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from fetch_prob import clean_jumps, load_weekly, weekly_frame  # noqa: E402
+from fetch_risk import CAPEX_TAGS, UA_SEC, facts_dur, http_get  # noqa: E402
+
+DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data")
+NOW = datetime.now(timezone.utc)
+ERRORS = []
+UA = "ScreenerPersonal/1.0 (investigacion personal; contacto via GitHub Baigar04/screener)"
+DESDE = "2016-01-01"
+VENTANA = 156          # semanas de historia para el percentil del nivel
+PASO_T = 13            # semanas para la tendencia
+FASES = ["Euforia", "Agotamiento", "Aceleración", "Incipiente", "Reposo"]
+
+TEMAS = [
+    ("robotica", "Robótica", ["Robotics", "Humanoid_robot", "Industrial_robot"], '(robotics OR "humanoid robot" OR "industrial robot")',
+     r"\brobot\w*|humanoid", ["ISRG", "ROK", "TER", "SYM", "CGNX", "ZBRA", "6954.T", "6506.T", "6861.T", "6273.T", "ABBN.SW", "KGX.DE"]),
+    ("ia", "IA generativa y semiconductores", ["Generative_artificial_intelligence", "Large_language_model", "Nvidia"],
+     '("generative AI" OR "large language model" OR chatbot)', r"artificial intelligence|\bai\b|generative|large language model|\bllms?\b",
+     ["NVDA", "AMD", "AVGO", "TSM", "2330.TW", "ASML.AS", "ASML", "MU", "000660.KS", "MRVL", "ARM", "ANET"]),
+    ("datacenter", "Centros de datos y energía para la IA", ["Data_center", "Hyperscale_computing"], '("data center" OR "data centre" OR datacenter)',
+     r"data cent(?:er|re)s?|datacenters?", ["VRT", "ETN", "EQIX", "DLR", "SMCI", "VST", "CEG", "PWR", "NRG", "TLN"]),
+    ("nuclear", "Nuclear y uranio", ["Nuclear_power", "Small_modular_reactor", "Uranium"], '("nuclear power" OR "small modular reactor" OR uranium)',
+     r"nuclear|uranium|small modular reactor", ["CCJ", "BWXT", "OKLO", "SMR", "LEU", "NXE", "UEC", "CEG"]),
+    ("cuantica", "Computación cuántica", ["Quantum_computing"], '"quantum computing"', r"quantum",
+     ["IONQ", "RGTI", "QBTS", "QUBT", "IBM", "HON"]),
+    ("defensa", "Defensa y rearme", ["Arms_industry", "NATO"], '(rearmament OR "defence spending" OR "defense spending" OR "arms industry")',
+     r"defen[cs]e|military|national security", ["RHM.DE", "LDO.MI", "BA.L", "SAAB-B.ST", "HO.PA", "AM.PA", "IDR.MC", "HAG.DE", "R3NK.DE", "KOG.OL", "LMT", "NOC", "GD", "RTX"]),
+    ("ciber", "Ciberseguridad", ["Computer_security", "Ransomware"], '(cybersecurity OR ransomware OR cyberattack)', r"cyber\w*|ransomware",
+     ["CRWD", "PANW", "FTNT", "ZS", "S", "OKTA", "NET", "CHKP", "CYBR"]),
+    ("glp1", "Obesidad (GLP-1)", ["Semaglutide", "Tirzepatide", "Anti-obesity_medication"], '(semaglutide OR tirzepatide OR Ozempic OR Wegovy OR Zepbound)',
+     r"glp-1|obesity|semaglutide|tirzepatide", ["LLY", "NVO", "NOVO-B.CO", "VKTX", "ZEAL.CO", "HIMS"]),
+    ("espacio", "Espacio", ["SpaceX", "Starlink", "Commercial_spaceflight"], '(SpaceX OR Starlink OR "commercial spaceflight" OR "satellite launch")',
+     r"satellites?|spaceflight|launch vehicle|starlink|\borbit", ["RKLB", "ASTS", "LUNR", "PL", "IRDM", "VSAT"]),
+    ("solar", "Energía solar y renovable", ["Solar_power", "Renewable_energy"], '("solar power" OR "renewable energy" OR "wind power")', r"\bsolar\b|renewable",
+     ["FSLR", "ENPH", "SEDG", "NXT", "VWS.CO", "ORSTED.CO", "RUN"]),
+    ("ev", "Vehículo eléctrico y baterías", ["Electric_vehicle", "Lithium-ion_battery"], '("electric vehicle" OR "EV battery" OR "lithium battery")',
+     r"electric vehicles?|\bbatter(?:y|ies)\b|lithium", ["TSLA", "RIVN", "LCID", "373220.KS", "006400.KS", "ALB", "SQM", "1211.HK"]),
+    ("cripto", "Criptoactivos", ["Bitcoin", "Stablecoin"], '(bitcoin OR stablecoin OR cryptocurrency)', r"bitcoin|crypto\w*|digital assets?|stablecoins?|blockchain",
+     ["COIN", "MSTR", "MARA", "RIOT", "HOOD", "CLSK"]),
+    ("lujo", "Lujo", ["Luxury_goods"], '("luxury goods" OR "luxury brands" OR LVMH)', r"luxury",
+     ["MC.PA", "RMS.PA", "KER.PA", "CFR.SW", "MONC.MI", "RACE", "CDI.PA"]),
+    ("crispr", "Edición genética", ["CRISPR_gene_editing"], '(CRISPR OR "gene editing")', r"crispr|gene editing",
+     ["CRSP", "NTLA", "BEAM", "VRTX", "EDIT"]),
+]
+GRANDES = {"AAPL": 320193, "MSFT": 789019, "GOOGL": 1652044, "AMZN": 1018724, "META": 1326801, "NVDA": 1045810, "TSLA": 1318605}
+
+
+def log(*a):
+    print(*a, flush=True)
+
+
+def load(name, default=None):
+    try:
+        return json.load(open(os.path.join(DATA, name)))
+    except (OSError, ValueError):
+        return default
+
+
+def fin(x):
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
+
+
+def r2(x, d=1):
+    return round(float(x), d) if fin(x) else None
+
+
+def semanal(diario):
+    """{fecha: valor} diario → serie semanal (viernes) con la suma de la semana; semanas incompletas fuera."""
+    if not diario:
+        return pd.Series(dtype=float)
+    s = pd.Series(diario, dtype=float)
+    s.index = pd.to_datetime(s.index)
+    s = s.sort_index()
+    w = s.resample("W-FRI").agg(["sum", "count"])
+    return w["sum"][w["count"] >= 6]
+
+
+# ---------------------------------------------------------------- fuentes de atención
+def wiki(articulo):
+    fin_ = (NOW.date() - timedelta(days=1)).strftime("%Y%m%d")
+    url = ("https://wikimedia.org/api/rest_v1/metrics/pageviews/per-article/en.wikipedia/all-access/user/"
+           f"{urllib.parse.quote(articulo, safe='')}/daily/20160101/{fin_}")
+    j = json.loads(http_get(url, ua=UA))
+    return {f"{x['timestamp'][:4]}-{x['timestamp'][4:6]}-{x['timestamp'][6:8]}": x["views"] for x in j.get("items", [])}
+
+
+def gdelt(consulta):
+    q = urllib.parse.quote(consulta + " sourcelang:english")
+    url = (f"https://api.gdeltproject.org/api/v2/doc/doc?query={q}&mode=timelinevolraw&format=json"
+           f"&startdatetime=20170101000000&enddatetime={NOW.strftime('%Y%m%d')}000000")
+    j = json.loads(http_get(url, ua=UA, timeout=90))
+    out = {}
+    for ser in j.get("timeline", []):
+        for x in ser.get("data", []):
+            d = x.get("date", "")
+            out[f"{d[:4]}-{d[4:6]}-{d[6:8]}"] = out.get(f"{d[:4]}-{d[4:6]}-{d[6:8]}", 0) + (x.get("value") or 0)
+        break
+    return out
+
+
+def trends_disponible():
+    try:
+        from pytrends.request import TrendReq  # noqa: F401
+    except ImportError:
+        return False, "la librería no está instalada en la actualización automática"
+    try:
+        from pytrends.request import TrendReq
+        t = TrendReq(hl="en-US", tz=0, timeout=(10, 30))
+        t.build_payload(["robotics"], timeframe="today 5-y")
+        df = t.interest_over_time()
+        return (not df.empty), ("responde" if not df.empty else "respuesta vacía")
+    except Exception as e:  # noqa: BLE001
+        return False, f"no responde desde GitHub ({str(e)[:80]})"
+
+
+# ---------------------------------------------------------------- medidas (piezas puras, con tests)
+def nivel_tendencia(s):
+    """s: serie semanal de una fuente. Devuelve dos series: nivel (percentil 0-100 de la media de 4 semanas dentro de las
+    156 semanas anteriores) y tendencia (% de cambio de la media de 4 semanas frente a la de hace 13)."""
+    m4 = s.rolling(4, min_periods=4).mean()
+    nivel = pd.Series(np.nan, index=s.index)
+    v = m4.values
+    for i in range(len(v)):
+        if i < VENTANA or not np.isfinite(v[i]):
+            continue
+        h = v[i - VENTANA:i]
+        h = h[np.isfinite(h)]
+        if len(h) >= VENTANA * 0.8:
+            nivel.iloc[i] = (h < v[i]).mean() * 100 + (h == v[i]).mean() * 50
+    tend = (m4 / m4.shift(PASO_T) - 1) * 100
+    tend[(m4.shift(PASO_T) <= 0)] = np.nan
+    return nivel, tend
+
+
+def fase_de(nivel, tend, r26, euforia_previa):
+    if not (fin(nivel) and fin(tend) and fin(r26)):
+        return None
+    if nivel >= 90 and r26 >= 25:
+        return "Euforia"
+    if (nivel >= 70 and tend <= -25) or (r26 <= -15 and euforia_previa):
+        return "Agotamiento"
+    if tend >= 25 and r26 >= 10:
+        return "Aceleración"
+    if tend >= 25 and r26 < 10 and nivel < 90:
+        return "Incipiente"
+    return "Reposo"
+
+
+def semaforo(g, r52):
+    if not (fin(g) and fin(r52)):
+        return None
+    if r52 > g + 40 or (g < 0 and r52 > 20):
+        return "Rojo"
+    if r52 > g + 10:
+        return "Ámbar"
+    return "Verde"
+
+
+def menciones(texto, patron):
+    t = re.sub(r"<[^>]+>", " ", texto)
+    t = re.sub(r"&[a-z#0-9]+;", " ", t).lower()
+    palabras = len(re.findall(r"[a-z]{2,}", t))
+    n = len(re.findall(patron, t))
+    return (n / palabras * 1e4) if palabras > 2000 else None
+
+
+# ---------------------------------------------------------------- las 7 grandes
+def informes(cik):
+    j = json.loads(http_get(f"https://data.sec.gov/submissions/CIK{cik:010d}.json", ua=UA_SEC))
+    r = j["filings"]["recent"]
+    fil = [(r["form"][i], r["filingDate"][i], r["accessionNumber"][i], r["primaryDocument"][i]) for i in range(len(r["form"]))
+           if r["form"][i] in ("10-Q", "10-K")]
+    fil.sort(key=lambda x: x[1], reverse=True)
+    if not fil:
+        return None, None
+    ult = fil[0]
+    d0 = date.fromisoformat(ult[1])
+    prev = next((f for f in fil[1:] if f[0] == ult[0] and 330 <= (d0 - date.fromisoformat(f[1])).days <= 400), None)
+    return ult, prev
+
+
+def doc(cik, f):
+    return http_get(f"https://www.sec.gov/Archives/edgar/data/{cik}/{f[2].replace('-', '')}/{f[3]}", ua=UA_SEC, timeout=120)
+
+
+def grandes():
+    if not UA_SEC:
+        raise RuntimeError("falta SEC_UA")
+    emp, men = [], {t[0]: {} for t in TEMAS}
+    for sym, cik in GRANDES.items():
+        try:
+            ult, prev = informes(cik)
+            time.sleep(0.3)
+            if not ult or not prev:
+                raise RuntimeError("sin informe comparable de hace un año")
+            a, b = doc(cik, ult), doc(cik, prev)
+            for t in TEMAS:
+                men[t[0]][sym] = [r2(menciones(a, t[4]), 2), r2(menciones(b, t[4]), 2)]
+            f = json.loads(http_get(f"https://data.sec.gov/api/xbrl/companyfacts/CIK{cik:010d}.json", ua=UA_SEC)).get("facts", {})
+            cap = facts_dur(f, CAPEX_TAGS)
+            ks = sorted(cap)
+            c12 = sum(cap[k] for k in ks[-4:]) / 1e9 if len(ks) >= 4 else None
+            c12p = sum(cap[k] for k in ks[-8:-4]) / 1e9 if len(ks) >= 8 else None
+            emp.append({"sym": sym, "form": ult[0], "fecha": ult[1], "fecha_prev": prev[1], "capex12": r2(c12),
+                        "g_capex": r2((c12 / c12p - 1) * 100) if c12 and c12p else None, "trimestre": ks[-1] if ks else None})
+            time.sleep(0.3)
+        except Exception as e:  # noqa: BLE001
+            ERRORS.append({"fuente": "SEC", "serie": sym, "motivo": "7 grandes: " + str(e)[:150]})
+    return {"empresas": emp, "menciones": men,
+            "fuente": "SEC EDGAR: documento principal del último 10-Q o 10-K y del mismo formulario un año antes; capex de XBRL companyfacts."}
+
+
+# ---------------------------------------------------------------- cálculo
+def main():
+    U = {r["sym"]: r for r in ((load("universe.json") or {}).get("filas") or [])}
+    tr_ok, tr_motivo = trends_disponible()
+    log("Google Trends:", tr_motivo)
+    cestas = {t[0]: [s for s in t[5] if s in U] for t in TEMAS}
+    W = load_weekly(sorted({s for c in cestas.values() for s in c} | {"ACWI"}))
+    acwi = weekly_frame(W, ["ACWI"])["ACWI"] if "ACWI" in W else None
+    if acwi is None:
+        raise RuntimeError("sin precios del ACWI")
+    out_t, fuentes = [], {"wiki": 0, "gdelt": 0}
+    for tid, nombre, arts, consulta, patron, cands in TEMAS:
+        ser = {}
+        try:
+            tot = {}
+            for a in arts:
+                for k, v in wiki(a).items():
+                    tot[k] = tot.get(k, 0) + v
+                time.sleep(0.2)
+            ser["wiki"] = semanal(tot)
+            fuentes["wiki"] += 1
+        except Exception as e:  # noqa: BLE001
+            ERRORS.append({"fuente": "Wikipedia", "serie": tid, "motivo": str(e)[:150]})
+        try:
+            ser["gdelt"] = semanal(gdelt(consulta))
+            fuentes["gdelt"] += 1
+        except Exception as e:  # noqa: BLE001
+            ERRORS.append({"fuente": "GDELT", "serie": tid, "motivo": str(e)[:150]})
+        time.sleep(6)   # GDELT pide una consulta cada 5 s
+        nt = {k: nivel_tendencia(s) for k, s in ser.items() if len(s) > VENTANA + 10}
+        idx = acwi.index
+        if nt:
+            N = pd.concat([v[0].reindex(idx, method="ffill", limit=1) for v in nt.values()], axis=1).mean(axis=1)
+            T = pd.concat([v[1].reindex(idx, method="ffill", limit=1) for v in nt.values()], axis=1).mean(axis=1)
+        else:
+            N = T = pd.Series(np.nan, index=idx)
+        cesta = [s for s in cestas[tid] if s in W]
+        P = clean_jumps(weekly_frame(W, cesta)).reindex(idx).ffill(limit=2) if cesta else pd.DataFrame(index=idx)
+        rets = P.pct_change(fill_method=None)
+        bret = rets.mean(axis=1, skipna=True).where(rets.notna().sum(axis=1) >= 4)
+        B = (1 + bret.fillna(0)).cumprod()
+        A = acwi.reindex(idx).ffill(limit=2)
+        r26 = ((B / B.shift(26)) - (A / A.shift(26))) * 100
+        r52 = ((B / B.shift(52)) - (A / A.shift(52))) * 100
+        r26[bret.rolling(26).count() < 20] = np.nan
+        fases, eu = [], []
+        for i in range(len(idx)):
+            prev = any(x == "Euforia" for x in eu[-26:])
+            f = fase_de(N.iloc[i], T.iloc[i], r26.iloc[i], prev)
+            fases.append(f)
+            eu.append(f)
+        g = [U[s].get("crec_ventas") for s in cestas[tid] if fin(U[s].get("crec_ventas"))]
+        gmed = float(np.median(g)) if len(g) >= 4 else None
+        i = len(idx) - 1
+        while i > 0 and fases[i] is None:
+            i -= 1
+        ult = {"fecha": idx[i].date().isoformat(), "nivel": r2(N.iloc[i], 0), "tendencia": r2(T.iloc[i], 0), "r26": r2(r26.iloc[i]),
+               "r52": r2(r52.iloc[-1]), "fase": fases[i]}
+        h0 = max(0, len(idx) - 156)
+        serie = {"fechas": [d.date().isoformat() for d in idx[h0:]], "nivel": [r2(x, 0) for x in N.iloc[h0:]],
+                 "cesta": [r2((B.iloc[k] / B.iloc[h0] / (A.iloc[k] / A.iloc[h0]) - 1) * 100) if fin(A.iloc[h0]) and B.iloc[h0] > 0 else None for k in range(h0, len(idx))]}
+        hist = [[idx[k].date().isoformat(), fases[k]] for k in range(len(idx)) if fases[k] and (k == 0 or fases[k] != fases[k - 1])]
+        out_t.append({"id": tid, "nombre": nombre, "articulos": arts, "consulta": consulta, "palabras": patron, "candidatos": cands,
+                      "cesta": cesta, "n_cesta": len(cesta), "g_ventas": r2(gmed), "n_ventas": len(g), "fuentes": sorted(nt),
+                      **ult, "semaforo": semaforo(gmed, ult["r52"]) if len(cesta) >= 4 else None,
+                      "serie": serie, "cambios_fase": hist[-40:]})
+        log(f"{nombre}: cesta {len(cesta)} · fuentes {sorted(nt)} · fase {ult['fase']} · nivel {ult['nivel']} · tendencia {ult['tendencia']} % · "
+            f"cesta 26 s {ult['r26']} % · ventas {r2(gmed)} % · semáforo {out_t[-1]['semaforo']}")
+    try:
+        G = grandes()
+    except Exception as e:  # noqa: BLE001
+        ERRORS.append({"fuente": "SEC", "serie": "7 grandes", "motivo": str(e)[:150]})
+        G = None
+    res = {"generado": NOW.isoformat(timespec="seconds"), "errores": ERRORS, "temas": out_t, "grandes": G,
+           "fuentes": {"wikipedia": {"temas": fuentes["wiki"], "fuente": "Wikimedia REST API, visitas de usuarios (en.wikipedia)", "desde": DESDE},
+                       "gdelt": {"temas": fuentes["gdelt"], "fuente": "GDELT DOC 2.0, volumen de artículos en inglés", "desde": "2017-01-01"},
+                       "trends": {"ok": tr_ok, "motivo": tr_motivo}},
+           "precios": "Yahoo Finance semanal con dividendos; cesta con igual peso frente al MSCI ACWI (ACWI)."}
+    json.dump(res, open(os.path.join(DATA, "radar.json"), "w"), ensure_ascii=False, separators=(",", ":"))
+    log(f"radar.json escrito · {len(out_t)} temas · {len(ERRORS)} errores")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

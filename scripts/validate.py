@@ -257,6 +257,23 @@ def v_prob(d, prev):
     return f"{len(M)} mercados · {sum(1 for m in M.values() if (m.get('examen') or {}).get('validado'))} validados · {len(V)} valores"
 
 
+def v_radar(d, prev):
+    check_generado(d, "radar.json")
+    T = d.get("temas") or []
+    check(len(T) >= 10, f"radar.json: solo {len(T)} temas")
+    con = [t for t in T if t.get("fase")]
+    check(len(con) >= 8, f"radar.json: solo {len(con)} temas con fase")
+    for t in T:
+        check(t.get("fase") in (None, "Euforia", "Agotamiento", "Aceleración", "Incipiente", "Reposo"), f"radar.json: fase desconocida en {t.get('id')}")
+        check(t.get("semaforo") in (None, "Verde", "Ámbar", "Rojo"), f"radar.json: semáforo desconocido en {t.get('id')}")
+        check(t.get("nivel") is None or 0 <= t["nivel"] <= 100, f"radar.json: nivel imposible en {t.get('id')}")
+        check(t.get("r26") is None or -100 < t["r26"] < 1000, f"radar.json: cesta imposible en {t.get('id')}")
+        check(len(set(t.get("cesta") or [])) == len(t.get("cesta") or []), f"radar.json: cesta con repetidos en {t.get('id')}")
+    if prev:
+        check(len(con) >= len([t for t in prev.get("temas") or [] if t.get("fase")]) - 3, "radar.json: pierde más de 3 temas con fase")
+    return f"{len(T)} temas · {len(con)} con fase · " + ", ".join(f"{t['nombre']}: {t['fase']}" for t in con[:4]) + "…"
+
+
 def v_top10(d, prev):
     check_generado(d, "top10.json")
     L = d.get("listas") or {}
@@ -341,6 +358,7 @@ RULES = {
     "stress.json": v_stress,
     "prob.json": v_prob,
     "top10.json": v_top10,
+    "radar.json": v_radar,
     "smart.json": v_smart,
     "lab.json": v_lab,
     "fund_cache.json": v_dict("fund_cache.json"),

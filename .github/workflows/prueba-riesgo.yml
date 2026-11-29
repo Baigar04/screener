@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       pasos:
-        description: "Pasos separados por comas: universo, riesgo, geo, estres, prob, muestra (datos publicados de valores de ejemplo), tipos10, top10 (con los datos publicados)"
+        description: "Pasos separados por comas: universo, riesgo, geo, estres, prob, muestra (datos publicados de valores de ejemplo), tipos10, top10 (con los datos publicados), radar"
         default: "riesgo,geo,estres"
 permissions:
   contents: read
@@ -71,6 +71,15 @@ jobs:
           PY
           python scripts/top10.py
           echo "TOP10B64:$(gzip -c data/top10.json | base64 -w0)"
+      - name: Radar de modas (Ra1)
+        if: contains(inputs.pasos, 'radar')
+        env:
+          SEC_UA: ${{ secrets.SEC_UA }}
+        run: |
+          pip install -q pytrends || true
+          mkdir -p data && curl -fsSL "https://baigar04.github.io/screener/data/universe.json" -o data/universe.json
+          python scripts/fetch_radar.py
+          echo "RADARB64:$(gzip -c data/radar.json | base64 -w0)"
       - name: Muestra de datos publicados (para probar la web con cifras reales)
         if: contains(inputs.pasos, 'muestra')
         run: |
