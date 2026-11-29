@@ -323,9 +323,19 @@ def main():
         ERRORS.append({"fuente": "Wikipedia", "serie": "total", "motivo": "sin total para normalizar: " + str(e)[:120]})
     cestas = {t[0]: [s for s in t[5] if s in U] for t in TEMAS}
     W = load_weekly(sorted({s for c in cestas.values() for s in c} | {"ACWI"}))
-    acwi = weekly_frame(W, ["ACWI"])["ACWI"] if "ACWI" in W else None
-    if acwi is None:
-        raise RuntimeError("sin precios del ACWI")
+    REF = "ACWI"
+    if not W.get("ACWI"):
+        for _ in range(3):   # Yahoo limita a ráfagas (429): reintento antes de recurrir a la referencia de respaldo
+            time.sleep(20)
+            W.update(load_weekly(["ACWI"]) if "ACWI" not in W else {})
+            if W.get("ACWI"):
+                break
+    if not W.get("ACWI"):
+        REF = next((t for t in ("URTH", "SPY") if W.get(t)), None)
+        ERRORS.append({"fuente": "Yahoo", "serie": "ACWI", "motivo": f"sin precios del ACWI; referencia de respaldo: {REF}"})
+        if not REF:
+            raise RuntimeError("sin precios del ACWI ni de respaldo")
+    acwi = weekly_frame(W, [REF])[REF]
     out_t, fuentes = [], {"wiki": 0, "gdelt": 0, "trends": 0}
     GD, cache_gd = gdelt_rotacion()
     for tid, nombre, arts, consulta, patron, cands in TEMAS:
@@ -396,7 +406,9 @@ def main():
                        "gdelt": {"temas": fuentes["gdelt"], "fuente": "GDELT DOC 2.0, volumen de artículos en inglés", "desde": "2017-01-01"},
                        "trends": {"ok": tr_ok, "motivo": tr_motivo, "temas": fuentes["trends"], "fuente": "Google Trends (pytrends), interés semanal 0-100 a 5 años"}},
            "limpieza": "Wikipedia como cuota de las visitas totales (por millón); semanas más de 5 veces por encima de su mediana de 26 semanas se llevan a ese límite (tráfico automático).",
-           "precios": "Yahoo Finance semanal con dividendos; cesta con igual peso frente al MSCI ACWI (ACWI).",
+           "precios": "Yahoo Finance semanal con dividendos; cesta con igual peso frente al MSCI ACWI (ACWI)." if REF == "ACWI" else
+                       f"Yahoo Finance semanal con dividendos; cesta con igual peso frente a {REF} (el ACWI no respondió en esta actualización).",
+           "referencia": REF,
            "cache_gdelt": cache_gd}
     json.dump(res, open(os.path.join(DATA, "radar.json"), "w"), ensure_ascii=False, separators=(",", ":"))
     log(f"radar.json escrito · {len(out_t)} temas · {len(ERRORS)} errores")

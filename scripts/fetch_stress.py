@@ -384,7 +384,7 @@ def main():
         ERRORS.append({"fuente": "universo", "serie": "universe.json", "motivo": "no disponible"})
     idx_t = {k: t for k, _, t, _ in MERCADOS}
     fx_t = {c: f"EUR{c}=X" for c in DIVISAS}
-    tick = list(idx_t.values()) + ["SOXX"] + list(fx_t.values()) + [r["sym"] for r in U]
+    tick = list(idx_t.values()) + ["SOXX", "ACWI"] + list(fx_t.values()) + [r["sym"] for r in U]   # ACWI: referencia del Radar (Ra1)
     W = weekly(list(dict.fromkeys(tick)))
     try:   # la fase 5 (fetch_prob.py) reutiliza estos precios semanales en el mismo job: no se publica
         import pickle
