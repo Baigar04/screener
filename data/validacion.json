@@ -1,5 +1,5 @@
 {
- "generado": "2026-11-28T18:18:18+00:00",
+ "generado": "2026-11-29T02:06:32+00:00",
  "ficheros": {
   "macro.json": {
    "estado": "ok",
@@ -7,7 +7,7 @@
   },
   "universe.json": {
    "estado": "ok",
-   "detalle": "4325 valores · 4301/4311 precios al día"
+   "detalle": "4325 valores · 4302/4312 precios al día"
   },
   "sectors.json": {
    "estado": "ok",
@@ -47,11 +47,14 @@
   },
   "prob.json": {
    "estado": "ok",
-   "detalle": "12 mercados · 0 validados · 4034 valores"
+   "detalle": "12 mercados · 0 validados · 4035 valores"
   },
   "top10.json": {
    "estado": "ok",
    "detalle": "corto 10 · medio 10 · largo 10 · examen corto: no aprueba"
+  },
+  "radar.json": {
+   "estado": "ausente"
   },
   "smart.json": {
    "estado": "ok",
@@ -63,11 +66,11 @@
   },
   "fund_cache.json": {
    "estado": "ok",
-   "detalle": "4332 entradas"
+   "detalle": "4335 entradas"
   },
   "news_cache.json": {
    "estado": "ok",
-   "detalle": "3480 entradas"
+   "detalle": "3695 entradas"
   },
   "sec_cache.json": {
    "estado": "ok",
