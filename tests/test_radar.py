@@ -47,3 +47,11 @@ def test_semanal_descarta_semanas_incompletas():
     d = {f"2026-11-{k:02d}": 1 for k in range(2, 26)}
     w = R.semanal(d)
     assert list(w.values) == [7.0, 7.0] and w.index[-1].strftime("%Y-%m-%d") == "2026-11-20"   # 2-6 y 21-25 nov, incompletas
+
+
+def test_sin_picos_limita_semanas_anomalas():
+    idx = pd.date_range("2020-01-03", periods=40, freq="W-FRI")
+    s = pd.Series(100.0, index=idx)
+    s.iloc[30] = 5000.0
+    c = R.sin_picos(s)
+    assert c.iloc[30] == 500.0 and c.iloc[29] == 100.0

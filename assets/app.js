@@ -8,6 +8,7 @@ const NAV = [
   ["sectores", "Sectores", true],
   ["riesgo", "Riesgo", true],
   ["geopolitica", "Geopolítica", true],
+  ["radar", "Radar de modas", true],
   ["screener", "Screener", true],
   ["smart", "Smart money", true],
   ["comparar", "Comparar", true],
@@ -23,7 +24,7 @@ const NAV = [
 const AREAS = [
   ["hoy", "Hoy", ["hoy"]],
   ["mercado", "Mercado", ["pulso", "sectores", "adelantarse"]],
-  ["contexto", "Contexto", ["riesgo", "geopolitica"]],
+  ["contexto", "Contexto", ["riesgo", "geopolitica", "radar"]],
   ["screener", "Screener", ["screener", "comparar", "smart"]],
   ["cartera", "Cartera", ["seguimiento", "carteras", "escenarios"]],
   ["investigacion", "Investigación", ["diario", "laboratorio"]],
@@ -172,6 +173,7 @@ ICONS.cartera = "M3 7h18v13H3zM8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 12h18";
 ICONS.escenarios = "M3 20h18M6 16v-5M10 16V8M14 16v-3M18 16V5";
 ICONS.contexto = "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c2.5 2.5 3.8 5.5 3.8 9s-1.3 6.5-3.8 9M12 3c-2.5 2.5-3.8 5.5-3.8 9s1.3 6.5 3.8 9";
 ICONS.investigacion = "M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h4";
+ICONS.radar = "M12 12l7-7M12 3a9 9 0 1 0 9 9M12 7a5 5 0 1 0 5 5M12 11a1 1 0 1 0 1 1";
 ICONS.informe = "M6 3h12v18H6zM9 7h6M9 11h6M9 15h4";
 ICONS.diario = "M6 3h10l3 3v15H6zM9 8h7M9 12h7M9 16h4";
 Object.assign(ICONS, { resumen: "M4 6h16M4 12h16M4 18h10", grafico: "M3 3v18h18M7 15l4-4 3 3 5-6", fund: "M5 21V10M10 21V4M15 21v-7M20 21v-11",

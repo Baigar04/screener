@@ -486,6 +486,27 @@ def r1(pg, base):
     check("R1: noticias desplegables en la ficha", nd >= 1 or "Sin noticias" in (pg.text_content("#view") or ""), f"{nd} noticias")
 
 
+def radar(pg, base):
+    """Ra1: Contexto › Radar de modas: temas con fase, semáforo, atención y cesta; detalle desplegable; solo contexto."""
+    pg.set_viewport_size({"width": 1440, "height": 900})
+    pg.goto(base + "#/radar")
+    pg.wait_for_selector("#view .rd-t", timeout=60000)
+    pg.wait_for_timeout(1000)
+    t = pg.text_content("#view") or ""
+    n = pg.locator(".rd-t .rd-row").count()
+    check("Radar: tabla de temas", n >= 10, str(n))
+    check("Radar: dice que es solo contexto", "no entra en ninguna nota" in t and "ninguna fase es una señal de compra" in t)
+    check("Radar: en el área Contexto", pg.locator('#nav [data-area="contexto"].on').count() == 1)
+    pg.locator(".rd-t .rd-row").first.click()
+    pg.wait_for_timeout(800)
+    check("Radar: detalle del tema con cesta y gráfico", pg.locator(".rd-det").count() == 1 and pg.locator(".rd-det [data-sym]").count() >= 1)
+    pg.set_viewport_size({"width": 390, "height": 844})
+    pg.goto(base + "#/radar")
+    pg.wait_for_timeout(2500)
+    check("Radar: sin desborde a 390 px", pg.evaluate("document.documentElement.scrollWidth") <= 392)
+    pg.set_viewport_size({"width": 1366, "height": 900})
+
+
 def r4(pg, base):
     """R4: top 10 por plazo en la portada, con su regla, su evidencia y su seguimiento."""
     pg.set_viewport_size({"width": 1440, "height": 900})
@@ -621,7 +642,7 @@ def main():
         errs = []
         where = ["inicio"]
         pg.on("pageerror", lambda e: errs.append(f"{where[0]}: {e}"))
-        for fn in (fichas, navegacion, movil, fase2, tanda2, fase5, fase6, fase7, fase9, diseno1, diseno3, ranking, grafico, riesgo, geopolitica, escenarios, r1, r2, r3, r4):
+        for fn in (fichas, navegacion, movil, fase2, tanda2, fase5, fase6, fase7, fase9, diseno1, diseno3, ranking, grafico, riesgo, geopolitica, escenarios, r1, r2, r3, r4, radar):
             try:
                 fn(pg, base)
             except Exception as e:  # noqa: BLE001

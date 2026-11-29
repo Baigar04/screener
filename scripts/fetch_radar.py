@@ -62,6 +62,10 @@ TEMAS = [
     ("crispr", "Edición genética", ["CRISPR_gene_editing"], '(CRISPR OR "gene editing")', r"crispr|gene editing",
      ["CRSP", "NTLA", "BEAM", "VRTX", "EDIT"]),
 ]
+# Término de Google Trends por tema (fijado el 29-nov al confirmar que la sonda responde; antes de ver ninguna serie de Trends)
+TRENDS = {"robotica": "robotics", "ia": "generative AI", "datacenter": "data center", "nuclear": "nuclear power", "cuantica": "quantum computing",
+          "defensa": "defense spending", "ciber": "cybersecurity", "glp1": "Ozempic", "espacio": "SpaceX", "solar": "solar power",
+          "ev": "electric vehicle", "cripto": "bitcoin", "lujo": "luxury", "crispr": "CRISPR"}
 GRANDES = {"AAPL": 320193, "MSFT": 789019, "GOOGL": 1652044, "AMZN": 1018724, "META": 1326801, "NVDA": 1045810, "TSLA": 1318605}
 
 
@@ -96,6 +100,25 @@ def semanal(diario):
 
 
 # ---------------------------------------------------------------- fuentes de atención
+def wiki_total():
+    """Visitas diarias totales de usuarios a la Wikipedia en inglés: la atención de cada tema se mide como cuota de ese total
+    (las visitas a Wikipedia caen en general desde 2023 y, sin normalizar, todos los temas parecen perder atención)."""
+    fin_ = (NOW.date() - timedelta(days=1)).strftime("%Y%m%d")
+    j = json.loads(http_get("https://wikimedia.org/api/rest_v1/metrics/pageviews/aggregate/en.wikipedia/all-access/user/daily/"
+                            f"2016010100/{fin_}00", ua=UA))
+    return {f"{x['timestamp'][:4]}-{x['timestamp'][4:6]}-{x['timestamp'][6:8]}": x["views"] for x in j.get("items", [])}
+
+
+def sin_picos(s):
+    """Limpieza de datos (no es una regla del modelo): una semana más de 5 veces por encima de su mediana de 26 semanas se
+    considera tráfico automático o error y se lleva a ese límite."""
+    if s.empty:
+        return s
+    med = s.rolling(26, min_periods=8).median().shift(1)
+    lim = med * 5
+    return s.where(~(s > lim), lim)
+
+
 def wiki(articulo):
     fin_ = (NOW.date() - timedelta(days=1)).strftime("%Y%m%d")
     url = ("https://wikimedia.org/api/rest_v1/metrics/pageviews/per-article/en.wikipedia/all-access/user/"
@@ -108,7 +131,16 @@ def gdelt(consulta):
     q = urllib.parse.quote(consulta + " sourcelang:english")
     url = (f"https://api.gdeltproject.org/api/v2/doc/doc?query={q}&mode=timelinevolraw&format=json"
            f"&startdatetime=20170101000000&enddatetime={NOW.strftime('%Y%m%d')}000000")
-    j = json.loads(http_get(url, ua=UA, timeout=90))
+    last = None
+    for i in range(4):   # GDELT limita a una consulta cada 5 s y responde 429 a ráfagas: espera creciente
+        try:
+            j = json.loads(http_get(url, ua=UA, timeout=90, tries=1))
+            break
+        except Exception as e:  # noqa: BLE001
+            last = e
+            time.sleep(20 * (i + 1))
+    else:
+        raise RuntimeError(str(last))
     out = {}
     for ser in j.get("timeline", []):
         for x in ser.get("data", []):
@@ -116,6 +148,18 @@ def gdelt(consulta):
             out[f"{d[:4]}-{d[4:6]}-{d[6:8]}"] = out.get(f"{d[:4]}-{d[4:6]}-{d[6:8]}", 0) + (x.get("value") or 0)
         break
     return out
+
+
+def trends(termino):
+    from pytrends.request import TrendReq
+    t = TrendReq(hl="en-US", tz=0, timeout=(10, 30))
+    t.build_payload([termino], timeframe="today 5-y")
+    df = t.interest_over_time()
+    if df.empty:
+        raise RuntimeError("respuesta vacía")
+    s = df[termino].astype(float)
+    s.index = pd.to_datetime(s.index) + pd.Timedelta(days=5)    # semana de domingo a sábado → viernes de esa semana
+    return s.resample("W-FRI").last().dropna()
 
 
 def trends_disponible():
@@ -235,12 +279,17 @@ def main():
     U = {r["sym"]: r for r in ((load("universe.json") or {}).get("filas") or [])}
     tr_ok, tr_motivo = trends_disponible()
     log("Google Trends:", tr_motivo)
+    try:
+        TOT = semanal(wiki_total())
+    except Exception as e:  # noqa: BLE001
+        TOT = None
+        ERRORS.append({"fuente": "Wikipedia", "serie": "total", "motivo": "sin total para normalizar: " + str(e)[:120]})
     cestas = {t[0]: [s for s in t[5] if s in U] for t in TEMAS}
     W = load_weekly(sorted({s for c in cestas.values() for s in c} | {"ACWI"}))
     acwi = weekly_frame(W, ["ACWI"])["ACWI"] if "ACWI" in W else None
     if acwi is None:
         raise RuntimeError("sin precios del ACWI")
-    out_t, fuentes = [], {"wiki": 0, "gdelt": 0}
+    out_t, fuentes = [], {"wiki": 0, "gdelt": 0, "trends": 0}
     for tid, nombre, arts, consulta, patron, cands in TEMAS:
         ser = {}
         try:
@@ -249,16 +298,26 @@ def main():
                 for k, v in wiki(a).items():
                     tot[k] = tot.get(k, 0) + v
                 time.sleep(0.2)
-            ser["wiki"] = semanal(tot)
+            w = semanal(tot)
+            if TOT is None:
+                raise RuntimeError("sin total de Wikipedia para normalizar")
+            ser["wiki"] = sin_picos((w / TOT.reindex(w.index) * 1e6).dropna())
             fuentes["wiki"] += 1
         except Exception as e:  # noqa: BLE001
             ERRORS.append({"fuente": "Wikipedia", "serie": tid, "motivo": str(e)[:150]})
         try:
-            ser["gdelt"] = semanal(gdelt(consulta))
+            ser["gdelt"] = sin_picos(semanal(gdelt(consulta)))
             fuentes["gdelt"] += 1
         except Exception as e:  # noqa: BLE001
             ERRORS.append({"fuente": "GDELT", "serie": tid, "motivo": str(e)[:150]})
-        time.sleep(6)   # GDELT pide una consulta cada 5 s
+        time.sleep(8)   # GDELT pide una consulta cada 5 s
+        if tr_ok:
+            try:
+                ser["trends"] = trends(TRENDS[tid])
+                fuentes["trends"] += 1
+            except Exception as e:  # noqa: BLE001
+                ERRORS.append({"fuente": "Google Trends", "serie": tid, "motivo": str(e)[:150]})
+            time.sleep(10)
         nt = {k: nivel_tendencia(s) for k, s in ser.items() if len(s) > VENTANA + 10}
         idx = acwi.index
         if nt:
@@ -289,7 +348,8 @@ def main():
         ult = {"fecha": idx[i].date().isoformat(), "nivel": r2(N.iloc[i], 0), "tendencia": r2(T.iloc[i], 0), "r26": r2(r26.iloc[i]),
                "r52": r2(r52.iloc[-1]), "fase": fases[i]}
         h0 = max(0, len(idx) - 156)
-        serie = {"fechas": [d.date().isoformat() for d in idx[h0:]], "nivel": [r2(x, 0) for x in N.iloc[h0:]],
+        raw = {k: [r2(x, 2) for x in s.reindex(idx[h0:]).values] for k, s in ser.items()}
+        serie = {"fechas": [d.date().isoformat() for d in idx[h0:]], "nivel": [r2(x, 0) for x in N.iloc[h0:]], "fuentes": raw,
                  "cesta": [r2((B.iloc[k] / B.iloc[h0] / (A.iloc[k] / A.iloc[h0]) - 1) * 100) if fin(A.iloc[h0]) and B.iloc[h0] > 0 else None for k in range(h0, len(idx))]}
         hist = [[idx[k].date().isoformat(), fases[k]] for k in range(len(idx)) if fases[k] and (k == 0 or fases[k] != fases[k - 1])]
         out_t.append({"id": tid, "nombre": nombre, "articulos": arts, "consulta": consulta, "palabras": patron, "candidatos": cands,
@@ -306,7 +366,8 @@ def main():
     res = {"generado": NOW.isoformat(timespec="seconds"), "errores": ERRORS, "temas": out_t, "grandes": G,
            "fuentes": {"wikipedia": {"temas": fuentes["wiki"], "fuente": "Wikimedia REST API, visitas de usuarios (en.wikipedia)", "desde": DESDE},
                        "gdelt": {"temas": fuentes["gdelt"], "fuente": "GDELT DOC 2.0, volumen de artículos en inglés", "desde": "2017-01-01"},
-                       "trends": {"ok": tr_ok, "motivo": tr_motivo}},
+                       "trends": {"ok": tr_ok, "motivo": tr_motivo, "temas": fuentes["trends"], "fuente": "Google Trends (pytrends), interés semanal 0-100 a 5 años"}},
+           "limpieza": "Wikipedia como cuota de las visitas totales (por millón); semanas más de 5 veces por encima de su mediana de 26 semanas se llevan a ese límite (tráfico automático).",
            "precios": "Yahoo Finance semanal con dividendos; cesta con igual peso frente al MSCI ACWI (ACWI)."}
     json.dump(res, open(os.path.join(DATA, "radar.json"), "w"), ensure_ascii=False, separators=(",", ":"))
     log(f"radar.json escrito · {len(out_t)} temas · {len(ERRORS)} errores")
