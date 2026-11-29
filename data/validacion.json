@@ -1,5 +1,5 @@
 {
- "generado": "2026-11-29T02:06:32+00:00",
+ "generado": "2026-11-29T03:32:18+00:00",
  "ficheros": {
   "macro.json": {
    "estado": "ok",
@@ -7,7 +7,7 @@
   },
   "universe.json": {
    "estado": "ok",
-   "detalle": "4325 valores · 4302/4312 precios al día"
+   "detalle": "4325 valores · 4302/4313 precios al día"
   },
   "sectors.json": {
    "estado": "ok",
@@ -39,22 +39,23 @@
   },
   "geo.json": {
    "estado": "ok",
-   "detalle": "GPR 150.5 (p91) · 44 países · 4 pistas · 4030 valores"
+   "detalle": "GPR 150.5 (p91) · 44 países · 4 pistas · 4038 valores"
   },
   "stress.json": {
    "estado": "ok",
-   "detalle": "12 escenarios · 11 bolsas · 4102 valores · 11 divisas"
+   "detalle": "12 escenarios · 11 bolsas · 4109 valores · 11 divisas"
   },
   "prob.json": {
    "estado": "ok",
-   "detalle": "12 mercados · 0 validados · 4035 valores"
+   "detalle": "12 mercados · 0 validados · 4042 valores"
   },
   "top10.json": {
    "estado": "ok",
    "detalle": "corto 10 · medio 10 · largo 10 · examen corto: no aprueba"
   },
   "radar.json": {
-   "estado": "ausente"
+   "estado": "ok",
+   "detalle": "14 temas · 14 con fase · Robótica: Reposo, IA generativa y semiconductores: Reposo, Centros de datos y energía para la IA: Reposo, Nuclear y uranio: Reposo…"
   },
   "smart.json": {
    "estado": "ok",
@@ -66,15 +67,15 @@
   },
   "fund_cache.json": {
    "estado": "ok",
-   "detalle": "4335 entradas"
+   "detalle": "4364 entradas"
   },
   "news_cache.json": {
    "estado": "ok",
-   "detalle": "3695 entradas"
+   "detalle": "3782 entradas"
   },
   "sec_cache.json": {
    "estado": "ok",
-   "detalle": "2916 entradas"
+   "detalle": "2919 entradas"
   },
   "smart_cache.json": {
    "estado": "ok",
