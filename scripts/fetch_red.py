@@ -23,7 +23,7 @@ SITE = os.environ.get("SITE_URL", "https://baigar04.github.io/screener/")
 NOW = datetime.now(timezone.utc)
 ERRORS = []
 MESES = 18
-MAX_DOCS = int(os.environ.get("RED_MAX_DOCS", "120"))   # documentos nuevos por actualización (el resto, en las siguientes)
+MAX_DOCS = int(os.environ.get("RED_MAX_DOCS", "700"))   # documentos nuevos por actualización (el resto, en las siguientes)
 GIGANTES = {
     "AAPL": ("Apple", ["Apple"]),
     "MSFT": ("Microsoft", ["Microsoft"]),
