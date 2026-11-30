@@ -33,6 +33,7 @@ GIGANTES = {
     "NVDA": ("Nvidia", ["NVIDIA", "Nvidia"]),
     "TSLA": ("Tesla", ["Tesla"]),
 }
+MISMA = {"GOOGL": ("GOOG",), "META": ("FB",)}   # otras clases de acción de la misma empresa
 FRASES = ["{n} accounted for", "sales to {n}", "revenue from {n}", "revenues from {n}", "{n} represented", "{n} Inc. accounted for"]
 VENTAS = re.compile(r"revenue|net sales|\bsales\b|net revenues?", re.I)
 
@@ -79,6 +80,14 @@ def frases_cliente(txt, nombres):
         p = re.search(r"(\d{1,3}(?:\.\d+)?)\s?(?:%|percent)", tras)
         if not p:
             continue
+        # corrección de extracción (1-dic, tras la primera prueba): si entre el nombre y el % aparece otro cliente o una palabra
+        # de suma («Costco, Amazon and Walmart together accounted for 74 %»), el % no es solo de este gigante → fuera
+        entre = tras[:p.start()]
+        antes = txt[max(a, m.start() - 80):m.start()]
+        if (re.search(r"\b(combined|collectively|together|aggregate|in total|each)\b", entre + " " + antes, re.I)
+                or re.search(r"(,|\band\b|\bor\b)\s+[A-Z][\w&.-]+", entre)
+                or re.search(r"[A-Z][\w&.-]+\s*(,|\band\b)\s*$", antes)):
+            continue
         v = float(p.group(1))
         if 10 <= v <= 100:
             out.append((v, fr))
@@ -91,12 +100,19 @@ def mejor(fr):
 
 
 # ---------------------------------------------------------------- SEC
-def efts(q, desde, hasta):
-    url = ("https://efts.sec.gov/LATEST/search-index?q=" + urllib.parse.quote(f'"{q}"') +
-           f"&forms=10-K&dateRange=custom&startdt={desde}&enddt={hasta}")
-    j = json.loads(http_get(url, ua=UA_SEC, timeout=60))
-    out = []
-    for h in (j.get("hits") or {}).get("hits") or []:
+def efts(q, desde, hasta, paginas=3):
+    out, hits = [], []
+    for pg in range(paginas):     # la búsqueda devuelve 100 resultados por página
+        url = ("https://efts.sec.gov/LATEST/search-index?q=" + urllib.parse.quote(f'"{q}"') +
+               f"&forms=10-K&dateRange=custom&startdt={desde}&enddt={hasta}&from={pg * 100}")
+        j = json.loads(http_get(url, ua=UA_SEC, timeout=60))
+        hh = (j.get("hits") or {}).get("hits") or []
+        hits += hh
+        tot = ((j.get("hits") or {}).get("total") or {}).get("value", 0)
+        if len(hh) < 100 or (pg + 1) * 100 >= tot:
+            break
+        time.sleep(0.15)
+    for h in hits:
         s = h.get("_source") or {}
         adsh, _, fn = (h.get("_id") or "").partition(":")
         for c in s.get("ciks") or []:
@@ -152,7 +168,7 @@ def main():
             txt = texto(http_get(doc_url(cik, h["adsh"], h["file"]), ua=UA_SEC, timeout=120))
             res = {}
             for g, (_, nombres) in GIGANTES.items():
-                if cik2sym[cik] == g:
+                if cik2sym[cik] in (g, *MISMA.get(g, ())):
                     continue
                 b = mejor(frases_cliente(txt, nombres))
                 if b:

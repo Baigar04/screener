@@ -21,3 +21,10 @@ def test_se_queda_con_el_mayor_y_palabra_completa():
     t = R.texto("<p>Revenue from Amazon was 12% of revenue. Amazon accounted for 35% of our net sales in 2025. Amazonia sales were 50% of revenue.</p>")
     b = R.mejor(R.frases_cliente(t, ["Amazon"]))
     assert b[0] == 35.0 and "Amazonia" not in b[1]
+
+
+def test_descarta_porcentajes_combinados():
+    t = R.texto("<p>Costco, Amazon and Walmart together accounted for 74% of net sales. Sales to Amazon and Target were 40% of revenue.</p>")
+    assert R.frases_cliente(t, ["Amazon"]) == []
+    t2 = R.texto("<p>Our largest customer, Amazon, accounted for 27.4% of net revenue in 2025.</p>")
+    assert R.frases_cliente(t2, ["Amazon"])[0][0] == 27.4

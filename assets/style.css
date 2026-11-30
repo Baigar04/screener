@@ -1428,3 +1428,17 @@ details.nw-d[open]{background:var(--surface-2);padding:6px 8px;margin:4px -8px}
 .rd-g7 td,.rd-g7 th,.rd-cx td,.rd-cx th{padding:3px 6px;font-size:12px}
 @media (max-width:1000px){.rd-det{grid-template-columns:minmax(0,1fr)}.rd-spc,.rd-t th:nth-child(6){display:none}}
 @media (max-width:640px){.rd-t th:nth-child(8),.rd-t td:nth-child(8),.rd-t th:nth-child(10),.rd-t td:nth-child(10){display:none}}
+
+/* ---------- Ra3 · Red de contagio ---------- */
+.rd-chips{margin:10px 0 12px;display:flex;flex-wrap:wrap;gap:6px}
+.rd-grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:12px}
+.rd-net{width:100%;height:auto;display:block}
+.rd-net line{stroke:var(--muted);stroke-opacity:.55}.rd-net line.hi{stroke:var(--accent);stroke-opacity:.85}
+.rd-net .rn{cursor:pointer}.rd-net .rn circle{fill:var(--surface);stroke:var(--muted);stroke-width:1.5}.rd-net .rn circle.hi{stroke:var(--accent);fill:color-mix(in srgb,var(--accent) 20%,var(--surface))}
+.rd-net .rn:hover circle,.rd-net .rn:focus circle{stroke:var(--text)}
+.rd-net text{font-size:11px;fill:var(--text)}.rd-net text.p{fill:var(--muted);font-size:10px}
+.rd-net .rc circle{fill:var(--accent)}.rd-net .rc text{fill:#111;font-weight:700;font-size:12px}.rd-net .rc{cursor:pointer}
+.rd-ley .h{color:var(--accent)}
+.rd-fr summary{font-size:11.5px}.rd-fr q{font-size:12px;color:var(--muted);display:block;margin:4px 0}
+.ft td.warn{color:var(--accent);font-weight:600}
+@media (max-width:1100px){.rd-grid{grid-template-columns:minmax(0,1fr)}}
