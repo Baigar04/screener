@@ -486,6 +486,28 @@ def r1(pg, base):
     check("R1: noticias desplegables en la ficha", nd >= 1 or "Sin noticias" in (pg.text_content("#view") or ""), f"{nd} noticias")
 
 
+def contagio(pg, base):
+    """Ra3: Contexto › Red de contagio: diagrama por gigante, tabla con frase de origen y enlace a la SEC; solo contexto."""
+    pg.set_viewport_size({"width": 1440, "height": 900})
+    pg.goto(base + "#/contagio")
+    pg.wait_for_selector("#view .rd-chips", timeout=60000)
+    pg.wait_for_timeout(800)
+    t = pg.text_content("#view") or ""
+    check("Red: los 7 gigantes", pg.locator(".rd-chips [data-redg]").count() == 7)
+    check("Red: dice que es solo contexto", "no entra en ninguna nota" in t)
+    con = pg.evaluate("fetch('data/red.json').then(r => r.json()).then(d => (d.gigantes.find(g => g.n) || {}).sym || null)")
+    if con:
+        pg.click(f'[data-redg="{con}"]')
+        pg.wait_for_timeout(600)
+        check("Red: diagrama con proveedores enlazados", pg.locator(".rd-net .rn[data-sym]").count() >= 1)
+        check("Red: frase de origen y documento de la SEC", pg.locator(".rd-fr a[href*='sec.gov']").count() >= 1)
+    pg.set_viewport_size({"width": 390, "height": 844})
+    pg.goto(base + "#/contagio")
+    pg.wait_for_timeout(2500)
+    check("Red: sin desborde a 390 px", pg.evaluate("document.documentElement.scrollWidth") <= 392)
+    pg.set_viewport_size({"width": 1366, "height": 900})
+
+
 def radar(pg, base):
     """Ra1: Contexto › Radar de modas: temas con fase, semáforo, atención y cesta; detalle desplegable; solo contexto."""
     pg.set_viewport_size({"width": 1440, "height": 900})
@@ -642,7 +664,7 @@ def main():
         errs = []
         where = ["inicio"]
         pg.on("pageerror", lambda e: errs.append(f"{where[0]}: {e}"))
-        for fn in (fichas, navegacion, movil, fase2, tanda2, fase5, fase6, fase7, fase9, diseno1, diseno3, ranking, grafico, riesgo, geopolitica, escenarios, r1, r2, r3, r4, radar):
+        for fn in (fichas, navegacion, movil, fase2, tanda2, fase5, fase6, fase7, fase9, diseno1, diseno3, ranking, grafico, riesgo, geopolitica, escenarios, r1, r2, r3, r4, radar, contagio):
             try:
                 fn(pg, base)
             except Exception as e:  # noqa: BLE001

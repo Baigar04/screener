@@ -257,6 +257,23 @@ def v_prob(d, prev):
     return f"{len(M)} mercados · {sum(1 for m in M.values() if (m.get('examen') or {}).get('validado'))} validados · {len(V)} valores"
 
 
+def v_red(d, prev):
+    check_generado(d, "red.json")
+    G = d.get("gigantes") or []
+    check(len(G) == 7, f"red.json: {len(G)} gigantes en vez de 7")
+    n = 0
+    for g in G:
+        syms = [p.get("sym") for p in g.get("proveedores") or []]
+        check(len(set(syms)) == len(syms) and g.get("sym") not in syms, f"red.json: proveedores repetidos o el propio gigante en {g.get('sym')}")
+        for p in g.get("proveedores") or []:
+            n += 1
+            check(finite(p.get("pct")) and 10 <= p["pct"] <= 100 and p.get("frase") and p.get("url"), f"red.json: enlace imposible {g.get('sym')}-{p.get('sym')}")
+    if prev:
+        pn = sum(len(g.get("proveedores") or []) for g in prev.get("gigantes") or [])
+        check(n >= pn * 0.5, f"red.json: pierde más de la mitad de los enlaces ({pn} → {n})")
+    return f"{n} enlaces · {d.get('n_leidos')} 10-K leídos · pendientes {d.get('pendientes')}"
+
+
 def v_radar(d, prev):
     check_generado(d, "radar.json")
     T = d.get("temas") or []
@@ -359,6 +376,7 @@ RULES = {
     "prob.json": v_prob,
     "top10.json": v_top10,
     "radar.json": v_radar,
+    "red.json": v_red,
     "smart.json": v_smart,
     "lab.json": v_lab,
     "fund_cache.json": v_dict("fund_cache.json"),

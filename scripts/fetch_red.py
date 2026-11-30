@@ -85,6 +85,8 @@ def respectivamente(fr, nombres):
     if not v:
         return None
     antes, tras = fr[:v.start()], fr[v.end():]
+    if re.search(r"\bpurchases?\b|\bsegment\b", fr, re.I) or not re.search(DE, tras, re.I):
+        return None     # compras al gigante (es proveedor, no cliente) o % de un segmento: fuera
     low = tras.lower()
     tras = tras[:low.find("respectively")] if "respectively" in low else tras
     # fuera los umbrales («more than 10% of our net revenue, at 27.4%…»): solo cuentan las cifras
@@ -122,6 +124,8 @@ def frases_cliente(txt, nombres):
         if not k or k.end() > b + 1:
             continue
         gap = k.group("gap")
+        if re.search(r"\bsegment\b|\bpurchases?\b", fr, re.I):
+            continue
         if NO_CLIENTE.search(gap) or "$" in gap or SUMA.search(fr) or re.search(r"(,|\band\b|\bor\b)\s+[A-Z][\w&.-]+", gap):
             continue
         if re.search(r"\b(less than|under|below)\s*$", txt[max(0, k.start(2) - 30):k.start(2)], re.I):
@@ -136,8 +140,12 @@ def frases_cliente(txt, nombres):
 
 
 def mejor(fr):
-    """Si el 10-K menciona varias veces al cliente, se queda con la frase de mayor porcentaje (la de la nota de concentración)."""
-    return max(fr, key=lambda x: x[0]) if fr else None
+    """Si el 10-K menciona varias veces al cliente: la frase del ejercicio más reciente (año más alto citado); a igualdad, el
+    mayor porcentaje (corrección del 1-dic: antes elegía siempre el mayor y podía tomar un ejercicio anterior)."""
+    def anio(f):
+        a = [int(y) for y in re.findall(r"\b(20\d{2})\b", f)]
+        return max(a) if a else 0
+    return max(fr, key=lambda x: (anio(x[1]), x[0])) if fr else None
 
 
 # ---------------------------------------------------------------- SEC

@@ -61,3 +61,13 @@ def test_frases_reales():
         r = R.mejor(R.frases_cliente(R.texto(f"<p>{f}</p>"), [nombre]))
         got = r[0] if r else None
         assert got == esperado, (f[:70], got, esperado)
+
+
+def test_ejercicio_mas_reciente_compras_y_segmentos():
+    t = R.texto("<p>In 2025 , Digicomm represented 53.1% of our revenue and Microsoft represented 28.8% of our revenue. "
+                "In 2024, Microsoft, Digicomm and Oracle represented 43.7 %, 35.1 % and 12.4 % of its revenue, respectively.</p>")
+    assert R.mejor(R.frases_cliente(t, ["Microsoft"]))[0] == 28.8
+    t = R.texto("<p>Purchases from Microsoft and TD Synnex accounted for approximately 32% and 12%, respectively, of our aggregate purchases in 2025.</p>")
+    assert R.frases_cliente(t, ["Microsoft"]) == []
+    t = R.texto("<p>Google LLC at The Landmark accounted for approximately 13.3%, 12.3%, and 10.4% of total office segment revenues for 2025, 2024 and 2023, respectively.</p>")
+    assert R.frases_cliente(t, ["Google"]) == []
