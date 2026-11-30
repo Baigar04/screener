@@ -34,7 +34,8 @@ GIGANTES = {
     "TSLA": ("Tesla", ["Tesla"]),
 }
 MISMA = {"GOOGL": ("GOOG",), "META": ("FB",)}   # otras clases de acción de la misma empresa
-FRASES = ["{n} accounted for", "sales to {n}", "revenue from {n}", "revenues from {n}", "{n} represented", "{n} Inc. accounted for"]
+# búsqueda: el nombre y «accounted for» en el mismo 10-K (dos frases exactas); más «sales to <gigante>» y «revenue from <gigante>»
+FRASES = ['{n}" "accounted for', "sales to {n}", "revenue from {n}", '{n}" "% of our net']
 VENTAS = re.compile(r"revenue|net sales|\bsales\b|net revenues?", re.I)
 
 
@@ -63,6 +64,28 @@ def texto(html):
     return re.sub(r"\s+", " ", t)
 
 
+def respectivamente(fr, nombres):
+    """«Apple and Qualcomm accounted for 29.8% and 11.1% of our net sales, respectively» → % del gigante por su posición
+    en la lista. None si la lista no cuadra."""
+    v = re.search(r"\b(accounted for|represented|comprised|were|was)\b", fr)
+    if not v:
+        return None
+    antes, tras = fr[:v.start()], fr[v.end():]
+    tras = tras[:tras.lower().find("respectively")] if "respectively" in tras.lower() else tras
+    pcts = [float(x) for x in re.findall(r"(\d{1,3}(?:\.\d+)?)\s?(?:%|percent)", tras)]
+    # lista de clientes: la última enumeración antes del verbo («…, Target, Walmart, Ulta Beauty and Amazon»)
+    seg = re.split(r"[:;]|\bcustomers?\b|\bincluding\b", antes)[-1]
+    items = [x.strip(" ,") for x in re.split(r",|\band\b", seg) if x.strip(" ,")]
+    pat0 = re.compile(r"\b(" + "|".join(re.escape(n) for n in nombres) + r")\b")
+    if pcts and sum(1 for it in items if pat0.search(it)) == 1 and len(re.findall(r"\b[A-Z][a-z]+\b", " ".join(items))) <= 3 and len(items) == 1:
+        return pcts[0]     # un solo cliente con varios ejercicios («24 %, 19 % y 15 % en 2025, 2024 y 2023, respectively»)
+    if len(items) < 2 or len(items) != len(pcts):
+        return None
+    pat = re.compile(r"\b(" + "|".join(re.escape(n) for n in nombres) + r")\b")
+    idx = [i for i, it in enumerate(items) if pat.search(it)]
+    return pcts[idx[0]] if len(idx) == 1 else None
+
+
 def frases_cliente(txt, nombres):
     """Devuelve [(pct, frase)] para frases con el nombre del gigante, un % y una palabra de ventas, sin cuentas a cobrar.
     pct = primer porcentaje después del nombre."""
@@ -84,6 +107,11 @@ def frases_cliente(txt, nombres):
         # de suma («Costco, Amazon and Walmart together accounted for 74 %»), el % no es solo de este gigante → fuera
         entre = tras[:p.start()]
         antes = txt[max(a, m.start() - 80):m.start()]
+        if "respectively" in fr.lower():
+            v = respectivamente(fr, nombres)
+            if v is not None and 10 <= v <= 100:
+                out.append((v, fr))
+            continue
         if (re.search(r"\b(combined|collectively|together|aggregate|in total|each)\b", entre + " " + antes, re.I)
                 or re.search(r"(,|\band\b|\bor\b)\s+[A-Z][\w&.-]+", entre)
                 or re.search(r"[A-Z][\w&.-]+\s*(,|\band\b)\s*$", antes)):
@@ -100,7 +128,7 @@ def mejor(fr):
 
 
 # ---------------------------------------------------------------- SEC
-def efts(q, desde, hasta, paginas=3):
+def efts(q, desde, hasta, paginas=5):
     out, hits = [], []
     for pg in range(paginas):     # la búsqueda devuelve 100 resultados por página
         url = ("https://efts.sec.gov/LATEST/search-index?q=" + urllib.parse.quote(f'"{q}"') +

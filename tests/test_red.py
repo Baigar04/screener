@@ -28,3 +28,12 @@ def test_descarta_porcentajes_combinados():
     assert R.frases_cliente(t, ["Amazon"]) == []
     t2 = R.texto("<p>Our largest customer, Amazon, accounted for 27.4% of net revenue in 2025.</p>")
     assert R.frases_cliente(t2, ["Amazon"])[0][0] == 27.4
+
+
+def test_listas_con_respectively():
+    t = R.texto("<p>Direct sales to Apple and Qualcomm accounted for 29.8% and 11.1% of our net sales, respectively, for 2025.</p>")
+    assert R.frases_cliente(t, ["Apple"])[0][0] == 29.8
+    t = R.texto("<p>Our largest customers, Target, Walmart, Ulta Beauty and Amazon, accounted for 23%, 16%, 12% and 12%, respectively, of our net sales.</p>")
+    assert R.frases_cliente(t, ["Amazon"])[0][0] == 12.0
+    t = R.texto("<p>Spotify, YouTube and Apple, accounted for approximately 47% of our revenues, respectively.</p>")
+    assert R.frases_cliente(t, ["Apple"]) == []
