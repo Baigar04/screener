@@ -37,3 +37,27 @@ def test_listas_con_respectively():
     assert R.frases_cliente(t, ["Amazon"])[0][0] == 12.0
     t = R.texto("<p>Spotify, YouTube and Apple, accounted for approximately 47% of our revenues, respectively.</p>")
     assert R.frases_cliente(t, ["Apple"]) == []
+
+
+REALES = [   # frases reales de la prueba del 1-dic (10-K), con el resultado correcto según lectura manual
+    ("Apple", "Direct sales to Apple and Qualcomm accounted for 29.8% and 11.1% of our net sales, respectively, for the year ended December 31, 2025.", 29.8),
+    ("Apple", "In the twelve months ended December 31, 2025, we derived 62% of our revenue and 61% of our total bookings from the Apple App Store, and 20% of our revenue and 21% of our total bookings from the Google Play Store.", None),
+    ("Microsoft", "We derive a significant portion of our revenue from the sale of products made for video game platforms manufactured by third parties, such as Sony's PlayStation consoles and Microsoft's Xbox consoles, which comprised 39.0% of our net revenue.", None),
+    ("Microsoft", "In 2025 , Digicomm represented 53.1% of our revenue and Microsoft represented 28.8% of our revenue.", 28.8),
+    ("Microsoft", "During 2025, sales of Microsoft products accounted for approximately 17% of our consolidated net sales.", None),
+    ("Amazon", "Revenue from Amazon marketplaces increased $636.5 million, or 37.9%, year-over-year and revenue not attributable to Amazon increased $68.7 million, or 59.9%, year-over-year.", None),
+    ("Amazon", "During 2024, Mattel's three largest customers (Walmart at $1.17 billion, Target at $0.68 billion, and Amazon at $0.51 billion) accounted for approximately 44% of worldwide consolidated net sales.", None),
+    ("Amazon", "In 2025, 2024 and 2023, e-retailer Amazon accounted for more than 10% of our net revenue, at 27.4%, 30.9%, and 30.7%, respectively.", 27.4),
+    ("Amazon", "Sales to our next largest retailer, Amazon, represented approximately 20% of consolidated sales in fiscal year 2026.", 20.0),
+    ("Amazon", "Our largest customers, Target, Walmart, Amazon and Sephora, accounted for 18%, 13%, 11% and 10%, respectively, of our net sales in the fiscal year ended March 31, 2026.", 11.0),
+    ("Amazon", 'Amazon.com, Inc. and its affiliates ("Amazon") represented 10.6 %, 11.8 % and 11.8 % of our consolidated revenues, respectively.', 10.6),
+    ("Amazon", "For the fiscal years ended December 31, 2025, 2024, and 2023, Amazon accounted for less than 10% of total revenue.", None),
+    ("Meta", "Our largest client, Meta, generated 26% of our revenue for the fiscal year ended December 31, 2025 .", 26.0),
+]
+
+
+def test_frases_reales():
+    for nombre, f, esperado in REALES:
+        r = R.mejor(R.frases_cliente(R.texto(f"<p>{f}</p>"), [nombre]))
+        got = r[0] if r else None
+        assert got == esperado, (f[:70], got, esperado)

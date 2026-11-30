@@ -64,59 +64,72 @@ def texto(html):
     return re.sub(r"\s+", " ", t)
 
 
+VERBO = r"(?:accounted for|represented|generated|comprised|was|were|totaled)"
+CUANTO = r"(?:approximately |about |over |more than |nearly |roughly |an aggregate of )?"
+PCT = r"(\d{1,3}(?:\.\d+)?)\s?(?:%|percent)"
+DE = r"\s+of\s+(?:our\s+|its\s+|the\s+company'?s\s+|total\s+|consolidated\s+|worldwide\s+|net\s+)*(?:net\s+)?(?:revenues?|sales)"
+# dependencias que no son un cliente directo (plataformas de cobro o de venta, productos revendidos) y sumas de varios clientes
+NO_CLIENTE = re.compile(r"\b(app store|play store|platform|consoles?|marketplaces?|products?|store)\b", re.I)
+SUMA = re.compile(r"\b(combined|collectively|together|aggregate|in total|largest customers|largest clients|top (?:two|three|four|five|\d+) customers)\b", re.I)
+
+
+def _sin_anios(items):
+    return [x for x in items if not re.fullmatch(r"(?:in |fiscal |for )?(?:fiscal )?(?:years? )?\d{4}", x.strip(), re.I)]
+
+
 def respectivamente(fr, nombres):
-    """«Apple and Qualcomm accounted for 29.8% and 11.1% of our net sales, respectively» → % del gigante por su posición
-    en la lista. None si la lista no cuadra."""
-    v = re.search(r"\b(accounted for|represented|comprised|were|was)\b", fr)
+    """«Apple and Qualcomm accounted for 29.8% and 11.1% of our net sales, respectively» → % del gigante por su posición.
+    Con un solo cliente y varios ejercicios («In 2025, 2024 and 2023, Amazon accounted for 27.4%, 30.9% and 30.7%, respectively»)
+    → el primero (último ejercicio). None si la lista no cuadra."""
+    v = re.search(r"\b" + VERBO + r"\b", fr)
     if not v:
         return None
     antes, tras = fr[:v.start()], fr[v.end():]
-    tras = tras[:tras.lower().find("respectively")] if "respectively" in tras.lower() else tras
-    pcts = [float(x) for x in re.findall(r"(\d{1,3}(?:\.\d+)?)\s?(?:%|percent)", tras)]
-    # lista de clientes: la última enumeración antes del verbo («…, Target, Walmart, Ulta Beauty and Amazon»)
-    seg = re.split(r"[:;]|\bcustomers?\b|\bincluding\b", antes)[-1]
-    items = [x.strip(" ,") for x in re.split(r",|\band\b", seg) if x.strip(" ,")]
-    pat0 = re.compile(r"\b(" + "|".join(re.escape(n) for n in nombres) + r")\b")
-    if pcts and sum(1 for it in items if pat0.search(it)) == 1 and len(re.findall(r"\b[A-Z][a-z]+\b", " ".join(items))) <= 3 and len(items) == 1:
-        return pcts[0]     # un solo cliente con varios ejercicios («24 %, 19 % y 15 % en 2025, 2024 y 2023, respectively»)
-    if len(items) < 2 or len(items) != len(pcts):
-        return None
+    low = tras.lower()
+    tras = tras[:low.find("respectively")] if "respectively" in low else tras
+    # fuera los umbrales («more than 10% of our net revenue, at 27.4%…»): solo cuentan las cifras
+    pcts = [float(mm.group(1)) for mm in re.finditer(PCT, tras) if not re.search(r"(more than|less than|over|under|at least)\s*$", tras[max(0, mm.start() - 15):mm.start()], re.I)]
+    seg = re.split(r"[:;(]|\bcustomers?\b|\bclients?\b|\bincluding\b", antes)[-1]
+    items = _sin_anios([x.strip(" ,") for x in re.split(r",|\band\b", seg) if x.strip(" ,")])
     pat = re.compile(r"\b(" + "|".join(re.escape(n) for n in nombres) + r")\b")
     idx = [i for i, it in enumerate(items) if pat.search(it)]
-    return pcts[idx[0]] if len(idx) == 1 else None
+    if len(idx) != 1 or not pcts:
+        return None
+    if len(items) == 1:
+        return pcts[0]
+    return pcts[idx[0]] if len(items) == len(pcts) else None
 
 
 def frases_cliente(txt, nombres):
-    """Devuelve [(pct, frase)] para frases con el nombre del gigante, un % y una palabra de ventas, sin cuentas a cobrar.
-    pct = primer porcentaje después del nombre."""
+    """[(pct, frase)]: «<gigante> … accounted for / represented / generated X % of our revenue / sales» en la misma frase,
+    con el % justo después del verbo; listas con «respectively» emparejadas por posición. Fuera: cuentas a cobrar, «less than»,
+    plataformas y productos revendidos, y sumas de varios clientes."""
     out = []
-    pat = re.compile(r"\b(" + "|".join(re.escape(n) for n in nombres) + r")\b")
-    for m in pat.finditer(txt):
-        # frase: del último punto antes del nombre al siguiente punto (o 450 caracteres)
+    nom = r"\b(?:" + "|".join(re.escape(n) for n in nombres) + r")\b"
+    for m in re.finditer(nom, txt):
         a = max(txt.rfind(". ", max(0, m.start() - 300), m.start()) + 2, m.start() - 300, 0)
         b_pt = txt.find(". ", m.end())
         b = min(b_pt if b_pt > 0 else len(txt), m.end() + 300)
         fr = txt[a:b + 1].strip()
-        if len(fr) > 450 or "receivable" in fr.lower() or not VENTAS.search(fr):
+        if len(fr) > 450 or "receivable" in fr.lower():
             continue
-        tras = txt[m.end():b + 1]
-        p = re.search(r"(\d{1,3}(?:\.\d+)?)\s?(?:%|percent)", tras)
-        if not p:
-            continue
-        # corrección de extracción (1-dic, tras la primera prueba): si entre el nombre y el % aparece otro cliente o una palabra
-        # de suma («Costco, Amazon and Walmart together accounted for 74 %»), el % no es solo de este gigante → fuera
-        entre = tras[:p.start()]
-        antes = txt[max(a, m.start() - 80):m.start()]
         if "respectively" in fr.lower():
             v = respectivamente(fr, nombres)
-            if v is not None and 10 <= v <= 100:
+            if v is not None and 10 <= v <= 100 and not re.search(r"less than\s+" + re.escape(f"{v:g}"), fr):
                 out.append((v, fr))
             continue
-        if (re.search(r"\b(combined|collectively|together|aggregate|in total|each)\b", entre + " " + antes, re.I)
-                or re.search(r"(,|\band\b|\bor\b)\s+[A-Z][\w&.-]+", entre)
-                or re.search(r"[A-Z][\w&.-]+\s*(,|\band\b)\s*$", antes)):
+        k = re.compile(r"(?P<gap>[^.%]{0,90}?)\b" + VERBO + r"\s+" + CUANTO + PCT + DE, re.I).match(txt, m.end())
+        if not k or k.end() > b + 1:
             continue
-        v = float(p.group(1))
+        gap = k.group("gap")
+        if NO_CLIENTE.search(gap) or "$" in gap or SUMA.search(fr) or re.search(r"(,|\band\b|\bor\b)\s+[A-Z][\w&.-]+", gap):
+            continue
+        if re.search(r"\b(less than|under|below)\s*$", txt[max(0, k.start(2) - 30):k.start(2)], re.I):
+            continue
+        antes = txt[max(a, m.start() - 60):m.start()]
+        if re.search(r"[A-Z][\w&.-]+\s*(,|\band\b)\s*$", antes):
+            continue
+        v = float(k.group(2))
         if 10 <= v <= 100:
             out.append((v, fr))
     return out
