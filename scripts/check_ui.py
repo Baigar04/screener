@@ -486,6 +486,25 @@ def r1(pg, base):
     check("R1: noticias desplegables en la ficha", nd >= 1 or "Sin noticias" in (pg.text_content("#view") or ""), f"{nd} noticias")
 
 
+def ra4(pg, base):
+    """Ra4: exámenes publicados en Radar y Red, y bloque «Modas y dependencias» en el Informe."""
+    pg.set_viewport_size({"width": 1440, "height": 900})
+    pg.goto(base + "#/radar")
+    pg.wait_for_selector("#view .rd-t", timeout=60000)
+    t = pg.text_content("#view") or ""
+    check("Ra4: examen en el Radar", "comprar en fase incipiente" in t.lower() and ("Sin ventaja demostrada" in t or "Supera el criterio" in t))
+    pg.goto(base + "#/contagio")
+    pg.wait_for_selector("#view .rd-chips", timeout=60000)
+    t = pg.text_content("#view") or ""
+    check("Ra4: examen en la Red", "siguen con retraso" in t and ("Sin ventaja demostrada" in t or "Supera el criterio" in t))
+    sym = pg.evaluate("fetch('data/red.json').then(r => r.json()).then(d => { for (const g of d.gigantes) if (g.proveedores.length) return g.proveedores[0].sym; return 'AAPL'; })")
+    pg.goto(base + "#/empresa/" + sym)
+    pg.wait_for_selector("#view .inf", timeout=60000)
+    pg.wait_for_timeout(3500)
+    t = pg.text_content("#view") or ""
+    check(f"Ra4: Informe de {sym} con modas y dependencias", "Modas y dependencias" in t and "Exámenes (Ra4)" in t and "no cambia la nota" in t)
+
+
 def contagio(pg, base):
     """Ra3: Contexto › Red de contagio: diagrama por gigante, tabla con frase de origen y enlace a la SEC; solo contexto."""
     pg.set_viewport_size({"width": 1440, "height": 900})
@@ -664,7 +683,7 @@ def main():
         errs = []
         where = ["inicio"]
         pg.on("pageerror", lambda e: errs.append(f"{where[0]}: {e}"))
-        for fn in (fichas, navegacion, movil, fase2, tanda2, fase5, fase6, fase7, fase9, diseno1, diseno3, ranking, grafico, riesgo, geopolitica, escenarios, r1, r2, r3, r4, radar, contagio):
+        for fn in (fichas, navegacion, movil, fase2, tanda2, fase5, fase6, fase7, fase9, diseno1, diseno3, ranking, grafico, riesgo, geopolitica, escenarios, r1, r2, r3, r4, radar, contagio, ra4):
             try:
                 fn(pg, base)
             except Exception as e:  # noqa: BLE001

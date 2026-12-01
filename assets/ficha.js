@@ -811,9 +811,32 @@ function secInforme(c) {
     <div class="inf-2 inf-rc">${box("Riesgo aplicado a la acción", riesgo, "su bolsa, escenarios, balance, geopolítica")}${box("Catalizadores", `<div id="fcat"><div class="skel" style="height:140px"></div></div>`, "resultados, directivos, noticias")}</div>
     <div class="inf-2 inf-rc">${box("Qué invalidaría la tesis", `<ul class="inf-ul">${inv.map((x) => `<li>${x}</li>`).join("")}</ul><div class="method keep">Se recalcula con cada actualización.</div>`)}${box("Tu investigación", `<div class="f-ev">${myResearch(c)}</div>`, "diario de decisiones")}</div>
     ${apuestaBox(c, E, rows)}
+    ${box("Modas y dependencias", modasDep(r.sym), "Radar y red de contagio · solo contexto")}
     ${det}</div>`;
 }
 
+/* Ra4 · contexto del Radar y de la Red en el Informe (no cambia ninguna cifra) */
+function exLinea(ex, nombre) {
+  if (!ex || ex.media == null) return `<li class="hint">${nombre}: examen sin datos suficientes.</li>`;
+  const n = ex.n != null ? `${ex.n} operaciones` : `${ex.meses} meses, ${ex.enlaces} enlaces`;
+  return `<li class="hint">${nombre}: ${n}, resultado medio ${sgn(ex.media, 2)} % (t ${nf(ex.t, 2)}) → <b>${ex.aprueba ? "supera el criterio" : "sin ventaja demostrada"}</b>.</li>`;
+}
+function modasDep(sym) {
+  const RD = window.SCRRadar, RE = window.SCRRed;
+  RD?.ensure?.(); RE?.ensure?.();
+  const D = RD?.data?.(), N = RE?.data?.();
+  if (D === undefined || N === undefined) return '<div class="skel" style="height:60px"></div>';
+  const FASE = { Incipiente: "ok", "Aceleración": "te", Euforia: "ko" }, SEM = { Verde: "ok", "Ámbar": "te", Rojo: "ko" };
+  const temas = (D?.temas || []).filter((t) => (t.cesta || []).includes(sym));
+  const li = [];
+  temas.forEach((t) => li.push(`<li>En la cesta de <a href="#/radar" class="link-btn">${esc(t.nombre)}</a>: <span class="ui-pill ${FASE[t.fase] || "nu"}">${esc(t.fase || "s. d.")}</span> <span class="ui-pill ${SEM[t.semaforo] || "nu"}">${esc(t.semaforo || "s. d.")}</span> · cesta ${t.r26 == null ? "—" : sgn(t.r26, 0) + " %"} frente al ACWI en 26 semanas.</li>`));
+  const G = N?.gigantes || [], yo = G.find((g) => g.sym === sym);
+  if (yo) li.push(`<li>Es una de las 7 grandes: ${yo.n ? `${yo.n} proveedores del universo dependen de ella (${yo.proveedores.slice(0, 5).map((p) => `${esc(p.sym)} ${nf(p.pct, 0)} %`).join(", ")})` : "ningún proveedor del universo declara depender de ella"}. <a href="#/contagio" class="link-btn">Red →</a></li>`);
+  G.forEach((g) => (g.proveedores || []).filter((p) => p.sym === sym).forEach((p) => li.push(`<li>Depende de <b>${esc(g.nombre)}</b>: ${nf(p.pct, 0)} % de sus ventas (10-K del ${fmtDate(p.fecha)}). <a href="#/contagio" class="link-btn">Red →</a><details class="ui-det rd-fr"><summary>Frase del 10-K</summary><div class="ui-det-b"><q>${esc(p.frase)}</q> <a href="${esc(p.url)}" target="_blank" rel="noopener">SEC ↗</a></div></details></li>`)));
+  if (!li.length) li.push('<li class="hint">No está en ninguna cesta del Radar ni en la red de contagio de las 7 grandes.</li>');
+  return `<ul class="inf-ul">${li.join("")}</ul><div class="rd-s">Exámenes (Ra4)</div><ul class="inf-ul">${exLinea(D?.examen, "Comprar en fase incipiente y salir en euforia")}${exLinea(N?.examen, "Los proveedores siguen a su gran cliente")}</ul>
+    <div class="method keep">Contexto: no cambia la nota, la valoración ni la etiqueta del Informe.</div>`;
+}
 const APU = {};
 /* R3 · Apuesta razonada: tesis que ningún modelo valida, separada de lo validado y registrable en el Diario.
    Primer caso con datos: rearme europeo (valores de la cesta de defensa de Geopolítica). Para el resto, plantilla propia. */

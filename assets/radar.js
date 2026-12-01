@@ -62,6 +62,14 @@ function detalle(t, G) {
       <div class="rd-s">Fuentes</div><div class="hint">Wikipedia: ${esc((t.articulos || []).map((a) => a.replace(/_/g, " ")).join(", "))} · GDELT: ${esc(t.consulta || "")} · Ventas: mediana de ${t.n_ventas} valores (Yahoo). Fuentes con dato: ${esc((t.fuentes || []).join(", ") || "ninguna")}. Dato del ${fmtDate(t.fecha)}.</div></div></div>`;
 }
 
+function examenBox(ex) {
+  if (!ex) return "";
+  const ops = (ex.operaciones || []).slice(-12).reverse().map((o) => `<tr><td>${esc((R.d.temas.find((t) => t.id === o[0]) || {}).nombre || o[0])}</td><td>${fmtDate(o[1])}</td><td>${fmtDate(o[2])}</td><td class="num ${o[3] >= 0 ? "pos" : "neg"}">${pc(o[3], 1)}</td></tr>`).join("");
+  return `<section class="fbox"><header><h2>Examen: ¿comprar en fase incipiente y salir en euforia bate al mercado?</h2><span class="fbox-r">${ex.aprueba ? '<span class="ui-pill ok">Supera el criterio</span>' : '<span class="ui-pill nu">Sin ventaja demostrada</span>'}</span></header>
+    <p>${ex.n ?? 0} operaciones en ${ex.meses ?? 0} meses con fases calculables: resultado medio ${ex.media == null ? "—" : pc(ex.media, 2)} frente al ACWI por operación (t ${ex.t == null ? "—" : nf(ex.t, 2)}; aciertos ${ex.aciertos ?? "—"} %). Criterio fijado antes de mirar: media > 0 con t ≥ 2, al menos 10 operaciones y 60 meses.</p>
+    ${ops ? `<table class="ft rd-cx"><thead><tr><th>Tema</th><th>Entrada</th><th>Salida</th><th class="num">Frente al ACWI</th></tr></thead><tbody>${ops}</tbody></table>` : ""}
+    <div class="method keep">${esc(ex.regla || "")} Sesgos: temas y cestas elegidos hoy, valores que existen hoy, fuentes en inglés. Aunque aprobara, el Radar sigue siendo solo contexto.</div></section>`;
+}
 function render() {
   ensure();
   window.SCREnsureUni?.();
@@ -95,6 +103,7 @@ function render() {
       <thead><tr><th>Tema</th><th>Fase</th><th>Semáforo</th><th class="num" data-tip="Percentil de la atención de las últimas 4 semanas dentro de los 3 años anteriores">Nivel</th><th class="num" data-tip="Cambio de la atención frente a hace 13 semanas">Tendencia</th><th>Atención 3 años</th><th class="num">Cesta 26 s</th><th class="num">Cesta 52 s</th><th class="num">Ventas</th><th class="num" data-tip="Cuántas de las 7 grandes lo mencionan claramente más que hace un año en sus informes a la SEC">7 grandes</th></tr></thead>
       <tbody>${rows}</tbody></table></div></section>
     <section class="fbox"><header><h2>Las 7 grandes: inversión</h2><span class="fbox-r">capex de 12 meses · SEC</span></header>${emp ? `<table class="ft rd-cx"><thead><tr><th>Empresa</th><th class="num">Capex 12 meses</th><th class="num">Frente al año anterior</th><th>Último informe</th></tr></thead><tbody>${emp}</tbody></table>` : '<div class="hint">Sin datos de la SEC en esta actualización.</div>'}</section>
+    ${examenBox(D.examen)}
     <div class="rsk-exp"><p><b>Cómo se lee.</b> Cada tema tiene una cesta de valores con igual peso y dos medidas de atención: visitas a sus artículos de Wikipedia (en inglés) y volumen de noticias en GDELT. «Nivel» es el percentil de la atención de las últimas 4 semanas dentro de los 3 años anteriores; «tendencia», su cambio frente a hace 13 semanas. La cesta se mide frente al MSCI ACWI.</p>
       <p><b>Fases</b> (la primera que se cumple): euforia = nivel ≥ 90 y cesta ≥ +25 % en 26 semanas · agotamiento = nivel ≥ 70 y tendencia ≤ −25 %, o cesta ≤ −15 % tras una euforia · aceleración = tendencia ≥ +25 % y cesta ≥ +10 % · incipiente = tendencia ≥ +25 %, cesta < +10 % y nivel < 90 · reposo = el resto. <b>Semáforo</b>: compara la cesta en 52 semanas con la mediana del crecimiento de ventas: verde si no la supera en más de 10 puntos, ámbar hasta 40, rojo por encima (o ventas cayendo con la cesta subiendo más de un 20 %).</p>
       <p><b>Límites.</b> Reglas fijadas antes de mirar los datos y sin examen todavía (llega en el Ra4): ninguna fase es una señal de compra. Fuentes en inglés. Las cestas son los valores que existen hoy (sesgo de supervivencia). Google Trends: ${esc(tr.ok ? "se usa" : `no se usa (${tr.motivo || "sin acceso"})`)}.</p></div>
