@@ -91,7 +91,7 @@ def viernes(d):
 
 # ---------------------------------------------------------------- 1. universo
 def universo():
-    miembros, nombres = {}, {}
+    miembros, nombres, errores = {}, {}, {}
     for y in ANIOS:
         # la flotante se declara a mitad del ejercicio: las empresas con ejercicio no natural (Apple, Microsoft…) la fechan en otro mes.
         # Para la cesta del año y vale la última declarada entre el 1-jul-(y-1) y el 30-jun-y (ya presentada el 1-abr-(y+1)).
@@ -101,12 +101,26 @@ def universo():
             for x in j["data"]:
                 if x.get("val", 0) > 0 and (x["cik"] not in ult or x["end"] > ult[x["cik"]]["end"]):
                     ult[x["cik"]] = x
+        # cifras imposibles (errores de escala en el XBRL: flotantes de cientos de miles de millones en empresas diminutas):
+        # fuera si la flotante supera 100 veces los activos totales o 5 billones de $
+        act = {}
+        for yy, q in ((y - 1, 4), (y, 1), (y, 2)):
+            try:
+                for x in json.loads(sec(f"https://data.sec.gov/api/xbrl/frames/us-gaap/Assets/USD/CY{yy}Q{q}I.json"))["data"]:
+                    act[x["cik"]] = max(act.get(x["cik"], 0), x["val"])
+            except Exception as e:  # noqa: BLE001
+                log("  activos", yy, q, str(e)[:80])
+        malas = [x for x in ult.values() if x["val"] > 5e12 or (act.get(x["cik"]) and x["val"] > 100 * act[x["cik"]])]
+        for x in malas:
+            ult.pop(x["cik"], None)
+        errores.setdefault(y, [(x["cik"], x["entityName"], x["val"], act.get(x["cik"])) for x in sorted(malas, key=lambda x: -x["val"])])
         d = sorted(ult.values(), key=lambda x: -x["val"])
         top = d[:TOP]
         miembros[y] = [(x["cik"], x["val"]) for x in top]
         for x in top:
             nombres.setdefault(x["cik"], x["entityName"])
-        log(f"Flotante {y}: {len(d)} empresas declaran; corte del puesto {TOP}: {top[-1]['val'] / 1e9:.2f} mil M$")
+        log(f"Flotante {y}: {len(d)} empresas declaran; corte del puesto {TOP}: {top[-1]['val'] / 1e9:.2f} mil M$ · descartadas por cifra imposible: {len(malas)} "
+            + ", ".join(f"{n[:22]} {v / 1e9:.0f}" for _, n, v, _ in errores[y][:4]))
     ciks = set(nombres)
     tx = json.loads(sec("https://www.sec.gov/files/company_tickers_exchange.json"))
     f = tx["fields"]
@@ -154,7 +168,7 @@ def universo():
             else:
                 t = dur[0][0]
                 mapa[c] = {"ticker": t.upper(), "fuente": "tiingo", "metodo": "nombre (varias clases)", "fin": fechas[t][1]}
-    U = {"generado": NOW.isoformat(timespec="seconds"), "miembros": miembros, "nombres": nombres, "mapa": mapa, "sin": sin,
+    U = {"generado": NOW.isoformat(timespec="seconds"), "miembros": miembros, "nombres": nombres, "mapa": mapa, "sin": sin, "errores_flotante": errores,
          "reglas": "claude/examen-f2-reglas.md"}
     guardar("universo.pkl.gz", U)
     n_t = sum(1 for v in mapa.values() if v["fuente"] == "tiingo")
@@ -321,28 +335,14 @@ def calidad():
                     desap_ok += 1
         res["anios"][y + 1] = {"miembros": n, "con_precio_80": ok, "desaparecidas": desap, "desaparecidas_con_precio": desap_ok, "con_fundamentales": fund}
         log(f"Cesta vigente desde abr-{y + 1}: {n} · con precio (≥80 % semanas): {ok} · desaparecidas con ticker: {desap} (con precio {desap_ok}) · con fundamentales: {fund}")
-    # saltos semanales > 80 % (posible error de datos o split no ajustado) y capitalización SEC frente a la flotante declarada
+    # saltos semanales > 80 % (posible error de datos o split no ajustado)
     saltos = {}
     for t, ser in P["series"].items():
         n = sum(1 for (d0, p0, _), (d1, p1, _) in zip(ser, ser[1:]) if p0 > 0 and abs(p1 / p0 - 1) > 0.8)
         if n:
             saltos[t] = n
     res["saltos_80"] = {"series_con_saltos": len(saltos), "saltos": sum(saltos.values()), "ejemplos": sorted(saltos.items(), key=lambda x: -x[1])[:10]}
-    difs = []
-    for y in ANIOS:
-        for c, flot in U["miembros"][y]:
-            m, H = U["mapa"].get(c), F["hechos"].get(c)
-            s = P["series"].get(m["ticker"]) if m else None
-            if not (s and H):
-                continue
-            acc = a_fecha(H, "acciones", f"{y + 1}-04-01")
-            px = [p for d, p, _ in s if date(y, 6, 23) <= d <= date(y, 7, 7)]
-            if acc and px and acc[1] > 0:
-                difs.append(acc[1] * px[0] / flot - 1)
-    if difs:
-        difs.sort()
-        res["cap_sec_vs_flotante"] = {"n": len(difs), "mediana": difs[len(difs) // 2], "pct_mas_25": sum(1 for x in difs if abs(x) > 0.25) / len(difs)}
-    log("Calidad:", json.dumps({k: res[k] for k in ("saltos_80", "cap_sec_vs_flotante") if k in res}, ensure_ascii=False, default=str)[:600])
+    log("Calidad:", json.dumps({k: res[k] for k in ("saltos_80",) if k in res}, ensure_ascii=False, default=str)[:600])
     res["sin"] = U["sin"]
     with open(os.path.join(HIST, "calidad.json"), "w") as f:
         json.dump(res, f, ensure_ascii=False, indent=1)
