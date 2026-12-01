@@ -315,6 +315,28 @@ def calidad():
                     desap_ok += 1
         res["anios"][y + 1] = {"miembros": n, "con_precio_80": ok, "desaparecidas": desap, "desaparecidas_con_precio": desap_ok, "con_fundamentales": fund}
         log(f"Cesta vigente desde abr-{y + 1}: {n} · con precio (≥80 % semanas): {ok} · desaparecidas con ticker: {desap} (con precio {desap_ok}) · con fundamentales: {fund}")
+    # saltos semanales > 80 % (posible error de datos o split no ajustado) y capitalización SEC frente a la flotante declarada
+    saltos = {}
+    for t, ser in P["series"].items():
+        n = sum(1 for (d0, p0, _), (d1, p1, _) in zip(ser, ser[1:]) if p0 > 0 and abs(p1 / p0 - 1) > 0.8)
+        if n:
+            saltos[t] = n
+    res["saltos_80"] = {"series_con_saltos": len(saltos), "saltos": sum(saltos.values()), "ejemplos": sorted(saltos.items(), key=lambda x: -x[1])[:10]}
+    difs = []
+    for y in ANIOS:
+        for c, flot in U["miembros"][y]:
+            m, H = U["mapa"].get(c), F["hechos"].get(c)
+            s = P["series"].get(m["ticker"]) if m else None
+            if not (s and H):
+                continue
+            acc = a_fecha(H, "acciones", f"{y + 1}-04-01")
+            px = [p for d, p, _ in s if date(y, 6, 23) <= d <= date(y, 7, 7)]
+            if acc and px and acc[1] > 0:
+                difs.append(acc[1] * px[0] / flot - 1)
+    if difs:
+        difs.sort()
+        res["cap_sec_vs_flotante"] = {"n": len(difs), "mediana": difs[len(difs) // 2], "pct_mas_25": sum(1 for x in difs if abs(x) > 0.25) / len(difs)}
+    log("Calidad:", json.dumps({k: res[k] for k in ("saltos_80", "cap_sec_vs_flotante") if k in res}, ensure_ascii=False, default=str)[:600])
     res["sin"] = U["sin"]
     with open(os.path.join(HIST, "calidad.json"), "w") as f:
         json.dump(res, f, ensure_ascii=False, indent=1)

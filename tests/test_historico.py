@@ -29,3 +29,9 @@ def test_extraer_primera_presentacion_y_a_fecha():
     assert h.a_fecha(H, "ventas", "2020-02-20", 12) is None                 # el mismo día aún no se puede usar
     assert h.a_fecha(H, "ventas", "2020-02-21", 12) == ("2019-12-31", 100)
     assert h.a_fecha(H, "ventas", "2021-03-01", 12) == ("2020-12-31", 120)
+
+
+def test_cesta_y_sector():
+    import panel
+    assert panel.cesta(date(2016, 4, 1)) == 2015 and panel.cesta(date(2017, 3, 31)) == 2015 and panel.cesta(date(2017, 4, 7)) == 2016
+    assert panel.division("3571") == "Industria manufacturera" and panel.division("6022").startswith("Finanzas") and panel.division("") == "Sin sector"
