@@ -32,3 +32,11 @@ def test_video_de_la_semana_prefiere_nivel_a_y_excluye_cortos():
     assert F.video_semana(fs, ahora=ahora)["titulo"] == "a"
     assert F.video_semana(fs, "tecnologia", ahora=ahora) is None
     assert F.video_semana(fs[:1], ahora=ahora)["titulo"] == "b"
+
+
+def test_podcast_sin_link_usa_enclosure():
+    from fetch_fuentes import piezas
+    x = """<rss><channel><item><title>Ep 1</title><pubDate>Mon, 30 Nov 2026 10:00:00 GMT</pubDate>
+    <guid isPermaLink="false">abc-123</guid><enclosure url="https://traffic.megaphone.fm/x.mp3" type="audio/mpeg"/></item></channel></rss>"""
+    p = piezas(x)
+    assert len(p) == 1 and p[0][2] == "https://traffic.megaphone.fm/x.mp3"

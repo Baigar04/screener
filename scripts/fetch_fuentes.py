@@ -70,6 +70,10 @@ def piezas(xml_txt):
                 link = c.get("href") or (c.text or "").strip()
                 if c.get("rel") in (None, "alternate"):
                     break
+        if not link:   # pódcast sin <link>: el audio o el guid si es una dirección
+            enc = g.get("enclosure")
+            gu = g.get("guid")
+            link = (enc.get("url") if enc is not None else "") or ((gu.text or "").strip() if gu is not None and (gu.text or "").startswith("http") else "")
         d = None
         for k in ("pubDate", "published", "updated", "date"):
             if g.get(k) is not None and g[k].text:
@@ -135,6 +139,8 @@ def resolver(f, cache):
         if not ok:
             raise RuntimeError(f"Apple Podcasts no encuentra «{' / '.join(terms)}»")
         ok.sort(key=lambda r: r.get("releaseDate") or "", reverse=True)
+        exactos = [r for r in ok if any(palabras(t) == palabras(r.get("collectionName", "")) for t in terms)]
+        ok = exactos or ok   # el nombre exacto manda sobre programas derivados (ACQ2, «Acquired AI»…)
         # si hay varios, se queda con el feed que de verdad publica más reciente (Apple puede listar feeds abandonados)
         mejor, fmax = ok[0]["feedUrl"], ""
         for r in ok[:4]:
