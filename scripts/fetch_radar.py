@@ -28,6 +28,7 @@ ERRORS = []
 UA = "ScreenerPersonal/1.0 (investigacion personal; contacto via GitHub Baigar04/screener)"
 DESDE = "2016-01-01"
 SITE = os.environ.get("SITE_URL", "https://baigar04.github.io/screener/")
+EX_OPS, EX_MESES = [], []
 PUB = {}              # radar.json publicado (cachés de Wikipedia y GDELT)
 GD_MAX = 6            # temas de GDELT por actualización
 GD_SEG = 420          # tope de tiempo para GDELT (s)
@@ -273,6 +274,50 @@ def menciones(texto, patron):
     return (n / palabras * 1e4) if palabras > 2000 else None
 
 
+def fases_serie(N, T, r26):
+    fases, eu = [], []
+    for i in range(len(N)):
+        prev = any(x == "Euforia" for x in eu[-26:])
+        f = fase_de(N.iloc[i], T.iloc[i], r26.iloc[i], prev)
+        fases.append(f)
+        eu.append(f)
+    return fases
+
+
+def operaciones(fases, B, A, maxsem=52):
+    """Ra4 · hipótesis 2 (reglas fijadas antes de mirar): entrada la semana siguiente a pasar a «incipiente»; salida la semana
+    siguiente a pasar a «euforia» o «agotamiento», o a las 52 semanas. Una posición a la vez. Devuelve [(i_entrada, i_salida, exceso %)]
+    con exceso = rentabilidad de la cesta − la del ACWI; las abiertas al final quedan fuera."""
+    ops, i, n = [], 1, len(fases)
+    while i < n - 1:
+        if fases[i] == "Incipiente" and fases[i - 1] != "Incipiente":
+            e = i + 1
+            j = e
+            while j < n - 1 and j - e < maxsem and fases[j] not in ("Euforia", "Agotamiento"):
+                j += 1
+            if fases[j] in ("Euforia", "Agotamiento"):
+                j = min(j + 1, n - 1)
+            elif j - e < maxsem:
+                break   # abierta al final de la historia
+            b0, b1, a0, a1 = B.iloc[e], B.iloc[j], A.iloc[e], A.iloc[j]
+            if all(fin(x) and x > 0 for x in (b0, b1, a0, a1)):
+                ops.append((e, j, ((b1 / b0) - (a1 / a0)) * 100))
+            i = j
+        i += 1
+    return ops
+
+
+def examen_ops(ops, meses_hist):
+    x = np.array([o[2] for o in ops], float)
+    n = len(x)
+    if n < 2:
+        return {"n": n, "aprueba": False, "meses": round(meses_hist), "motivo": "menos de 2 operaciones"}
+    m, sd = x.mean(), x.std(ddof=1)
+    t = m / (sd / math.sqrt(n)) if sd > 0 else 0.0
+    return {"n": n, "media": r2(m), "t": r2(t, 2), "aciertos": r2(100 * (x > 0).mean(), 0), "meses": round(meses_hist),
+            "aprueba": bool(m > 0 and t >= 2 and n >= 10 and meses_hist >= 60)}
+
+
 # ---------------------------------------------------------------- las 7 grandes
 def informes(cik):
     j = json.loads(http_get(f"https://data.sec.gov/submissions/CIK{cik:010d}.json", ua=UA_SEC))
@@ -391,12 +436,13 @@ def main():
         r26 = ((B / B.shift(26)) - (A / A.shift(26))) * 100
         r52 = ((B / B.shift(52)) - (A / A.shift(52))) * 100
         r26[bret.rolling(26).count() < 20] = np.nan
-        fases, eu = [], []
-        for i in range(len(idx)):
-            prev = any(x == "Euforia" for x in eu[-26:])
-            f = fase_de(N.iloc[i], T.iloc[i], r26.iloc[i], prev)
-            fases.append(f)
-            eu.append(f)
+        fases = fases_serie(N, T, r26)
+        # Ra4 · examen de la hipótesis 2 con fases solo de Wikipedia (historia completa y homogénea)
+        if "wiki" in nt:
+            fw = fases_serie(nt["wiki"][0].reindex(idx, method="ffill", limit=1), nt["wiki"][1].reindex(idx, method="ffill", limit=1), r26)
+            for e_, j_, x_ in operaciones(fw, B, A):
+                EX_OPS.append([tid, idx[e_].date().isoformat(), idx[j_].date().isoformat(), r2(x_)])
+            EX_MESES.append(sum(1 for f in fw if f) / 4.345)
         g = [U[s].get("crec_ventas") for s in cestas[tid] if fin(U[s].get("crec_ventas"))]
         gmed = float(np.median(g)) if len(g) >= 4 else None
         i = len(idx) - 1
@@ -420,7 +466,10 @@ def main():
     except Exception as e:  # noqa: BLE001
         ERRORS.append({"fuente": "SEC", "serie": "7 grandes", "motivo": str(e)[:150]})
         G = None
-    res = {"generado": NOW.isoformat(timespec="seconds"), "errores": ERRORS, "temas": out_t, "grandes": G,
+    ex = examen_ops([(0, 0, o[3]) for o in EX_OPS], max(EX_MESES) if EX_MESES else 0)
+    ex.update({"operaciones": EX_OPS, "regla": "Entrada la semana siguiente a pasar a incipiente; salida la semana siguiente a euforia o agotamiento, o a las 52 semanas; cesta frente al ACWI; fases solo con Wikipedia. Aprueba si exceso medio > 0 con t ≥ 2, ≥ 10 operaciones y ≥ 60 meses."})
+    log(f"Examen hipótesis 2: {ex.get('n')} operaciones · exceso medio {ex.get('media')} % · t {ex.get('t')} · {ex.get('meses')} meses → {'APRUEBA' if ex.get('aprueba') else 'no aprueba'}")
+    res = {"generado": NOW.isoformat(timespec="seconds"), "errores": ERRORS, "temas": out_t, "grandes": G, "examen": ex,
            "fuentes": {"wikipedia": {"temas": fuentes["wiki"], "fuente": "Wikimedia REST API, visitas de usuarios (en.wikipedia)", "desde": DESDE},
                        "gdelt": {"temas": fuentes["gdelt"], "fuente": "GDELT DOC 2.0, volumen de artículos en inglés", "desde": "2017-01-01"},
                        "trends": {"ok": tr_ok, "motivo": tr_motivo, "temas": fuentes["trends"], "fuente": "Google Trends (pytrends), interés semanal 0-100 a 5 años"}},

@@ -4,14 +4,14 @@ on:
   workflow_dispatch:
     inputs:
       pasos:
-        description: "Pasos separados por comas: universo, riesgo, geo, estres, prob, muestra (datos publicados de valores de ejemplo), tipos10, top10 (con los datos publicados), radar, red"
+        description: "Pasos separados por comas: universo, riesgo, geo, estres, prob, muestra (datos publicados de valores de ejemplo), tipos10, top10 (con los datos publicados), radar, red, rhist (historia de la red)"
         default: "riesgo,geo,estres"
 permissions:
   contents: read
 jobs:
   riesgo:
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    timeout-minutes: 320
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -87,6 +87,15 @@ jobs:
           mkdir -p data && curl -fsSL "https://baigar04.github.io/screener/data/universe.json" -o data/universe.json
           python scripts/fetch_red.py
           echo "REDB64:$(gzip -c data/red.json | base64 -w0)"
+      - name: Historia de la red de contagio (Ra4, una vez)
+        if: contains(inputs.pasos, 'rhist')
+        timeout-minutes: 300
+        env:
+          SEC_UA: ${{ secrets.SEC_UA }}
+        run: |
+          mkdir -p data && curl -fsSL "https://baigar04.github.io/screener/data/universe.json" -o data/universe.json
+          python scripts/fetch_red.py --historia
+          echo "RHISTB64:$(gzip -c scripts/datos/red_hist.json | base64 -w0)"
       - name: Muestra de datos publicados (para probar la web con cifras reales)
         if: contains(inputs.pasos, 'muestra')
         run: |

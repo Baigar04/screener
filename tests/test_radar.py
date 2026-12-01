@@ -55,3 +55,15 @@ def test_sin_picos_limita_semanas_anomalas():
     s.iloc[30] = 5000.0
     c = R.sin_picos(s)
     assert c.iloc[30] == 500.0 and c.iloc[29] == 100.0
+
+
+def test_operaciones_incipiente_a_euforia():
+    idx = pd.date_range("2020-01-03", periods=12, freq="W-FRI")
+    f = ["Reposo", "Reposo", "Incipiente", "Incipiente", "Aceleración", "Euforia", "Euforia", "Reposo", "Incipiente", "Reposo", "Reposo", "Reposo"]
+    B = pd.Series([100, 100, 100, 100, 110, 120, 130, 125, 125, 125, 125, 125], index=idx, dtype=float)
+    A = pd.Series(100.0, index=idx)
+    ops = R.operaciones(f, B, A)
+    assert ops[0][:2] == (3, 6) and abs(ops[0][2] - 30.0) < 1e-9      # entra en la 3, sale la semana siguiente a la euforia
+    assert len(ops) == 1                                               # la segunda queda abierta al final: fuera
+    ex = R.examen_ops([(0, 0, v) for v in [5, 6, 4, 7, 5, 6, 5, 4, 6, 5]], 70)
+    assert ex["aprueba"] is True and R.examen_ops([(0, 0, v) for v in [5, 6]], 70)["aprueba"] is False

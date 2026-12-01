@@ -11,6 +11,8 @@ import re
 import sys
 import time
 import urllib.parse
+
+import numpy as np
 from datetime import datetime, timedelta, timezone
 
 
@@ -173,10 +175,7 @@ def doc_url(cik, adsh, fn):
     return f"https://www.sec.gov/Archives/edgar/data/{cik}/{adsh.replace('-', '')}/{fn}"
 
 
-def main():
-    if not UA_SEC:
-        raise SystemExit("falta SEC_UA")
-    U = {r["sym"]: r for r in ((load("universe.json") or {}).get("filas") or [])}
+def mapa_cik(U):
     tick = json.loads(http_get("https://www.sec.gov/files/company_tickers.json", ua=UA_SEC))
     cik2sym = {}
     for v in tick.values():
@@ -184,13 +183,10 @@ def main():
         for cand in (t, t.replace(".", "-")):
             if cand in U:
                 cik2sym[int(v["cik_str"])] = cand
-    log(f"Universo con CIK: {len(cik2sym)}")
-    prev = {}
-    try:
-        prev = json.loads(http_get(SITE + "data/red.json", ua=UA_SEC, tries=2)).get("cache") or {}
-    except Exception as e:  # noqa: BLE001
-        log("Sin red.json publicado:", str(e)[:80])
-    desde, hasta = (NOW - timedelta(days=MESES * 31)).date().isoformat(), NOW.date().isoformat()
+    return cik2sym
+
+
+def candidatos(cik2sym, desde, hasta):
     cand = {}
     for g, (_, nombres) in GIGANTES.items():
         for n in nombres:
@@ -204,6 +200,122 @@ def main():
                 except Exception as e:  # noqa: BLE001
                     ERRORS.append({"fuente": "SEC búsqueda", "serie": f.format(n=n), "motivo": str(e)[:120]})
                 time.sleep(0.15)
+    return cand
+
+
+def leer(cik, h, sym):
+    txt = texto(http_get(doc_url(cik, h["adsh"], h["file"]), ua=UA_SEC, timeout=120))
+    res = {}
+    for g, (_, nombres) in GIGANTES.items():
+        if sym in (g, *MISMA.get(g, ())):
+            continue
+        b = mejor(frases_cliente(txt, nombres))
+        if b:
+            res[g] = [b[0], b[1][:450]]
+    return res
+
+
+def historia(desde_anio=2015):
+    """Ra4: enlaces «a fecha» de cada año (10-K presentados ese año), para examinar la hipótesis 1 sin usar información futura.
+    Se ejecuta una vez (flujo de prueba) y el resultado se guarda en scripts/datos/red_hist.json."""
+    U = {r["sym"]: r for r in ((load("universe.json") or {}).get("filas") or [])}
+    cik2sym = mapa_cik(U)
+    enl, leidos = [], 0
+    for y in range(desde_anio, NOW.year):
+        cand = candidatos(cik2sym, f"{y}-01-01", f"{y}-12-31")
+        n0 = len(enl)
+        for cik, h in cand.items():
+            try:
+                for g, (p, fr) in leer(cik, h, cik2sym[cik]).items():
+                    enl.append([cik2sym[cik], g, p, h["fecha"], fr[:300]])
+                leidos += 1
+            except Exception as e:  # noqa: BLE001
+                ERRORS.append({"fuente": "SEC 10-K", "serie": f"{cik2sym[cik]} {y}", "motivo": str(e)[:100]})
+            time.sleep(0.12)
+        log(f"{y}: {len(cand)} candidatos · {len(enl) - n0} enlaces")
+    os.makedirs(os.path.join(os.path.dirname(os.path.abspath(__file__)), "datos"), exist_ok=True)
+    out = {"generado": NOW.isoformat(timespec="seconds"), "enlaces": enl, "leidos": leidos, "errores": len(ERRORS),
+           "nota": "Enlaces de cada 10-K desde 2015 con la extracción estricta del Ra3 (fetch_red.frases_cliente)."}
+    json.dump(out, open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "datos", "red_hist.json"), "w"), ensure_ascii=False)
+    log(f"red_hist.json: {len(enl)} enlaces en {leidos} 10-K · {len(ERRORS)} errores")
+
+
+def examen_contagio(enl, M, bench_de):
+    """Ra4 · hipótesis 1 (reglas fijadas antes de mirar). enl: [proveedor, gigante, pct, fecha]; M: precios mensuales (fin de mes);
+    bench_de: {proveedor: serie mensual de su índice}. Cada mes t: enlaces activos (10-K presentado antes de empezar t y hace
+    menos de 15 meses); señal = gigante en t; resultado = proveedor − su índice en t + 1. Diferencial = suben − bajan."""
+    import pandas as pd
+    fechas = [pd.Timestamp(e[3]) for e in enl]
+    dif, usados, meses = [], set(), []
+    for k in range(1, len(M.index) - 1):
+        t0, t = M.index[k - 1], M.index[k]
+        up, dn = [], []
+        for e, f in zip(enl, fechas):
+            s, g = e[0], e[1]
+            if not (f <= t0 and f > t - pd.DateOffset(months=15)) or s not in M or g not in M or s not in bench_de:
+                continue
+            sg = M[g].iloc[k] / M[g].iloc[k - 1] - 1
+            b = bench_de[s]
+            out = (M[s].iloc[k + 1] / M[s].iloc[k] - 1) - (b.iloc[k + 1] / b.iloc[k] - 1)
+            if not (math.isfinite(sg) and math.isfinite(out)) or sg == 0:
+                continue
+            (up if sg > 0 else dn).append(out * 100)
+            usados.add((s, g))
+        if not up and not dn:
+            continue
+        v = (np.mean(up) if up else 0) - (np.mean(dn) if dn else 0)
+        dif.append(v)
+        meses.append(t.strftime("%Y-%m"))
+    x = np.array(dif, float)
+    n = len(x)
+    if n < 2:
+        return {"meses": n, "enlaces": len(usados), "aprueba": False}
+    m, sd = x.mean(), x.std(ddof=1)
+    tt = m / (sd / math.sqrt(n)) if sd > 0 else 0.0
+    return {"meses": n, "enlaces": len(usados), "media": round(float(m), 2), "t": round(float(tt), 2), "aciertos": round(float((x > 0).mean() * 100)),
+            "desde": meses[0], "hasta": meses[-1], "aprueba": bool(m > 0 and tt >= 2 and n >= 60 and len(usados) >= 10)}
+
+
+def examen_h1(U):
+    """Examen de la hipótesis 1 con los enlaces «a fecha» de scripts/datos/red_hist.json (se genera una vez con --historia)."""
+    try:
+        H = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "datos", "red_hist.json")))
+    except (OSError, ValueError):
+        return {"aprueba": False, "motivo": "sin historia de enlaces"}
+    from fetch_prob import BENCH, mercado_prob
+    from top10 import bench_tickers
+    enl = [e for e in H.get("enlaces") or [] if e[0] in U]
+    syms = sorted({e[0] for e in enl} | {e[1] for e in enl} | {t for c in BENCH.values() for t, _ in c})
+    W = load_weekly(syms)
+    bt = bench_tickers(W)
+    P = weekly_frame(W, [s for s in syms if s in W])
+    P = P.copy()
+    P[[c for c in P.columns if c not in bt.values()]] = clean_jumps(P[[c for c in P.columns if c not in bt.values()]])
+    M = P.resample("ME").last()
+    bench_de = {s: M[bt[mercado_prob(U[s])]] for s in {e[0] for e in enl} if mercado_prob(U[s]) in bt and bt[mercado_prob(U[s])] in M}
+    ex = examen_contagio(enl, M, bench_de)
+    ex.update({"enlaces_hist": len(enl), "leidos_hist": H.get("leidos"), "generado_hist": H.get("generado"),
+               "regla": "Cada mes: comprado en proveedores cuyo gigante cliente subió y vendido en los que bajó (resultado del mes siguiente frente a su índice); enlaces de cada 10-K activos 15 meses. Aprueba si diferencial medio > 0 con t ≥ 2, ≥ 60 meses y ≥ 10 enlaces."})
+    log(f"Examen hipótesis 1: {ex.get('meses')} meses · {ex.get('enlaces')} enlaces · diferencial {ex.get('media')} % · t {ex.get('t')} → {'APRUEBA' if ex.get('aprueba') else 'no aprueba'}")
+    return ex
+
+
+def main():
+    if not UA_SEC:
+        raise SystemExit("falta SEC_UA")
+    if "--historia" in sys.argv:
+        historia()
+        return 0
+    U = {r["sym"]: r for r in ((load("universe.json") or {}).get("filas") or [])}
+    cik2sym = mapa_cik(U)
+    log(f"Universo con CIK: {len(cik2sym)}")
+    prev = {}
+    try:
+        prev = json.loads(http_get(SITE + "data/red.json", ua=UA_SEC, tries=2)).get("cache") or {}
+    except Exception as e:  # noqa: BLE001
+        log("Sin red.json publicado:", str(e)[:80])
+    desde, hasta = (NOW - timedelta(days=MESES * 31)).date().isoformat(), NOW.date().isoformat()
+    cand = candidatos(cik2sym, desde, hasta)
     log(f"Candidatos del universo: {len(cand)}")
     cache, nuevos = {}, 0
     for cik, h in sorted(cand.items(), key=lambda x: x[1]["fecha"], reverse=True):
@@ -214,14 +326,7 @@ def main():
         if nuevos >= MAX_DOCS:
             continue
         try:
-            txt = texto(http_get(doc_url(cik, h["adsh"], h["file"]), ua=UA_SEC, timeout=120))
-            res = {}
-            for g, (_, nombres) in GIGANTES.items():
-                if cik2sym[cik] in (g, *MISMA.get(g, ())):
-                    continue
-                b = mejor(frases_cliente(txt, nombres))
-                if b:
-                    res[g] = [b[0], b[1][:450]]
+            res = leer(cik, h, cik2sym[cik])
             cache[key] = {"sym": cik2sym[cik], "fecha": h["fecha"], "url": doc_url(cik, h["adsh"], h["file"]), "enlaces": res}
             nuevos += 1
         except Exception as e:  # noqa: BLE001
@@ -258,9 +363,10 @@ def main():
         out_g.append({"sym": g, "nombre": GIGANTES[g][0], "r26": round(gr, 1) if gr is not None else None, "proveedores": L,
                       "n": len(L), "n_alta": sum(1 for x in L if x["pct"] >= 25)})
         log(f"{g}: {len(L)} proveedores · " + ", ".join(f"{x['sym']} {x['pct']:g} %" for x in L[:8]))
+    examen = examen_h1(U)
     sin = sum(1 for c in ult.values() if not c["enlaces"])
     res = {"generado": NOW.isoformat(timespec="seconds"), "errores": ERRORS, "gigantes": out_g,
-           "n_candidatos": len(cand), "n_leidos": len(ult), "n_sin_enlace": sin, "pendientes": pendientes, "desde": desde,
+           "examen": examen, "n_candidatos": len(cand), "n_leidos": len(ult), "n_sin_enlace": sin, "pendientes": pendientes, "desde": desde,
            "fuente": "SEC EDGAR: búsqueda de texto completo en 10-K y texto del 10-K más reciente de cada proveedor del universo",
            "cache": cache}
     json.dump(res, open(os.path.join(DATA, "red.json"), "w"), ensure_ascii=False, separators=(",", ":"))

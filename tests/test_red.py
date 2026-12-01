@@ -71,3 +71,18 @@ def test_ejercicio_mas_reciente_compras_y_segmentos():
     assert R.frases_cliente(t, ["Microsoft"]) == []
     t = R.texto("<p>Google LLC at The Landmark accounted for approximately 13.3%, 12.3%, and 10.4% of total office segment revenues for 2025, 2024 and 2023, respectively.</p>")
     assert R.frases_cliente(t, ["Google"]) == []
+
+
+def test_examen_contagio_detecta_arrastre():
+    import numpy as np
+    import pandas as pd
+    idx = pd.date_range("2016-01-31", periods=90, freq="ME")
+    rng = np.random.default_rng(1)
+    g = pd.Series(100 * np.cumprod(1 + rng.normal(0, 0.05, 90)), index=idx)
+    rg = g.pct_change().fillna(0).values
+    sup = 100 * np.cumprod(1 + np.r_[0, 0.8 * rg[:-1]] + rng.normal(0, 0.01, 90))   # el proveedor sigue al cliente un mes después
+    M = pd.DataFrame({"AAPL": g, "SUP": sup, "IDX": 100.0}, index=idx)
+    enl = [["SUP", "AAPL", 30.0, f"{y}-02-15"] for y in range(2015, 2024)]
+    ex = R.examen_contagio(enl, M, {"SUP": M["IDX"]})
+    assert ex["media"] > 0 and ex["t"] > 2 and ex["meses"] >= 60
+    assert ex["aprueba"] is False          # un solo enlace: no llega a 10
