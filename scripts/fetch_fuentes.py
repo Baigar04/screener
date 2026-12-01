@@ -127,9 +127,9 @@ def resolver(f, cache):
         ok, vistos = [], set()
         for term in terms:
             j = json.loads(http_get("https://itunes.apple.com/search?" + urllib.parse.urlencode({"term": term, "media": "podcast", "limit": 25}), ua=UA))
-            log(f"  iTunes «{term}»: " + " | ".join(f"{r.get('collectionName')} ({(r.get('releaseDate') or '')[:10]})" for r in j.get("results", [])[:8]))
+            log(f"  iTunes «{term}»: " + " | ".join(f"{r.get('collectionName')} · {r.get('artistName')} · {'feed' if r.get('feedUrl') else 'sin feed'} ({(r.get('releaseDate') or '')[:10]})" for r in j.get("results", [])[:8]))
             for r in j.get("results", []):
-                if r.get("feedUrl") and r["feedUrl"] not in vistos and palabras(term) <= palabras(r.get("collectionName", "")):
+                if r.get("feedUrl") and r["feedUrl"] not in vistos and palabras(term) <= palabras(r.get("collectionName", "") + " " + r.get("artistName", "")):
                     vistos.add(r["feedUrl"])
                     ok.append(r)
         if not ok:
@@ -140,12 +140,12 @@ def resolver(f, cache):
         for r in ok[:4]:
             try:
                 its = piezas(http_get(r["feedUrl"], ua=UA, timeout=40, tries=1))
-                d = max((x[0] for x in its), default="")
+                d = max((x[0].isoformat() for x in its), default="")
                 log(f"  feed {r['feedUrl'][:70]} · último {d[:10]}")
                 if d > fmax:
                     mejor, fmax = r["feedUrl"], d
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as e:  # noqa: BLE001
+                log(f"  feed {r['feedUrl'][:70]} · error {str(e)[:60]}")
         url = mejor
     elif f.get("youtube"):
         hs = f["youtube"] if isinstance(f["youtube"], list) else [f["youtube"]]
