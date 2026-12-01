@@ -19,6 +19,8 @@ def get(url, h, timeout=60):
 
 
 def main():
+    if os.environ.get("SONDA2"):
+        return sonda2()
     # 1) Tiingo: lista de todos los tickers con fecha de inicio y fin (incluye los que dejaron de cotizar)
     st, body, _ = get("https://apimedia.tiingo.com/docs/tiingo/daily/supported_tickers.zip", UA_WEB, 120)
     print("Tiingo supported_tickers:", st, len(body))
@@ -63,6 +65,27 @@ def main():
     if st == 200:
         j = json.loads(b)
         print("SEC submissions TWTR:", j.get("name"), j.get("tickers"), j.get("formerNames", [])[:2])
+
+
+def sonda2():
+    """¿Hay una tabla gratuita que una CIK (SEC) con ticker para empresas desaparecidas?"""
+    st, b, _ = get(f"https://api.tiingo.com/tiingo/fundamentals/meta?token={TK}", {"Content-Type": "application/json"}, 120)
+    print("Tiingo fundamentals/meta:", st, len(b))
+    if st == 200:
+        j = json.loads(b)
+        print("  filas:", len(j), "· claves:", sorted(j[0].keys()) if j else None)
+        print("  ejemplos:", [{k: x.get(k) for k in ("ticker", "name", "isActive", "secFilings", "sector")} for x in j if x.get("ticker") in ("twtr", "celg", "xlnx", "aapl")])
+        act = [x for x in j if not x.get("isActive")]
+        print("  inactivas:", len(act))
+    st, b, _ = get("https://www.sec.gov/files/company_tickers_exchange.json", SEC_UA)
+    print("SEC company_tickers_exchange:", st, len(json.loads(b).get("data", [])) if st == 200 else "")
+    st, b, _ = get("https://data.sec.gov/api/xbrl/frames/dei/EntityPublicFloat/USD/CY2016Q2I.json", SEC_UA)
+    if st == 200:
+        d = json.loads(b)["data"]
+        d.sort(key=lambda x: -x["val"])
+        print("SEC frames public float 2016T2:", len(d), "· ejemplo 1000.º:", d[999]["entityName"], round(d[999]["val"] / 1e9, 2), "mil M$")
+    else:
+        print("SEC frames public float:", st, b[:200])
 
 
 if __name__ == "__main__":

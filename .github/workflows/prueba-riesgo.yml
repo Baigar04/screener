@@ -107,7 +107,7 @@ jobs:
         env:
           SEC_UA: ${{ secrets.SEC_UA }}
           TIINGO_KEY: ${{ secrets.TIINGO_KEY }}
-        run: python scripts/sonda_historico.py
+        run: SONDA2=$([[ "${{ inputs.pasos }}" == *sonda2* ]] && echo 1 || echo '') python scripts/sonda_historico.py
       - name: Muestra de datos publicados (para probar la web con cifras reales)
         if: contains(inputs.pasos, 'muestra')
         run: |
