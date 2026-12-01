@@ -1,0 +1,60 @@
+name: Universo histórico (fase 2)
+# Construye y amplía hist/ (universo, precios, fundamentales y calidad) y lo guarda en la rama «historico».
+# Cada hora, solo si quedan precios de empresas desaparecidas por leer de Tiingo (límite gratuito: 50 peticiones por hora).
+on:
+  workflow_dispatch:
+    inputs:
+      pasos:
+        description: "universo, precios, fundamentales, calidad (separados por espacios)"
+        default: "universo precios fundamentales calidad"
+  schedule:
+    - cron: "40 0-2,6-23 * * *"
+permissions:
+  contents: write
+concurrency:
+  group: historico
+  cancel-in-progress: false
+jobs:
+  historico:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Recuperar hist/ de la rama historico
+        run: |
+          mkdir -p hist
+          if git fetch -q --depth=1 origin historico 2>/dev/null; then git --work-tree=hist checkout FETCH_HEAD -- . 2>/dev/null || true; fi
+          ls -la hist
+      - name: Decidir qué toca
+        id: toca
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "schedule" ]; then
+            P=$(cat hist/PENDIENTES 2>/dev/null || echo 1)
+            if [ "$P" = "0" ] || [ ! -f hist/universo.pkl.gz ]; then echo "pasos=" >> "$GITHUB_OUTPUT"; else echo "pasos=precios calidad" >> "$GITHUB_OUTPUT"; echo "yahoo=0" >> "$GITHUB_OUTPUT"; fi
+          else
+            echo "pasos=${{ inputs.pasos }}" >> "$GITHUB_OUTPUT"; echo "yahoo=1" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Ejecutar
+        if: steps.toca.outputs.pasos != ''
+        env:
+          SEC_UA: ${{ secrets.SEC_UA }}
+          TIINGO_KEY: ${{ secrets.TIINGO_KEY }}
+          YAHOO: ${{ steps.toca.outputs.yahoo }}
+          FUND_SEG: "9000"
+        run: python scripts/historico.py ${{ steps.toca.outputs.pasos }}
+      - name: Guardar hist/ en la rama historico
+        if: steps.toca.outputs.pasos != ''
+        run: |
+          cd hist
+          git init -q && git checkout -q -b historico
+          git remote add origin "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git"
+          printf "# Universo histórico del examen (fase 2)\n\nGenerado por .github/workflows/historico.yml con scripts/historico.py. Reglas: claude/examen-f2-reglas.md.\n" > LEEME.md
+          git add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898729+github-actions[bot]@users.noreply.github.com" commit -q -m "Histórico $(date -u +%FT%H:%M)"
+          git push -q -f origin historico
+          cat calidad.json 2>/dev/null | head -60 || true
