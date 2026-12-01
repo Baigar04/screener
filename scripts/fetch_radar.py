@@ -28,6 +28,7 @@ ERRORS = []
 UA = "ScreenerPersonal/1.0 (investigacion personal; contacto via GitHub Baigar04/screener)"
 DESDE = "2016-01-01"
 SITE = os.environ.get("SITE_URL", "https://baigar04.github.io/screener/")
+PUB = {}              # radar.json publicado (cachés de Wikipedia y GDELT)
 GD_MAX = 6            # temas de GDELT por actualización
 GD_SEG = 420          # tope de tiempo para GDELT (s)
 VENTANA = 156          # semanas de historia para el percentil del nivel
@@ -153,14 +154,21 @@ def gdelt(consulta):
     return out
 
 
+def wiki_con_reintento(articulo):
+    last = None
+    for i in range(3):
+        try:
+            return wiki(articulo)
+        except Exception as e:  # noqa: BLE001
+            last = e
+            time.sleep(5 * (i + 1))
+    raise RuntimeError(f"{articulo}: {str(last)[:100]}")
+
+
 def gdelt_rotacion():
     """GDELT limita las consultas por IP y las máquinas de GitHub son compartidas: cada actualización pide como mucho
     GD_MAX temas (los de dato más antiguo), con un tope de tiempo, y reutiliza para el resto la serie publicada."""
-    prev = {}
-    try:
-        prev = (json.loads(http_get(SITE + "data/radar.json", ua=UA, tries=2)).get("cache_gdelt") or {})
-    except Exception as e:  # noqa: BLE001
-        log("Sin radar.json publicado:", str(e)[:80])
+    prev = PUB.get("cache_gdelt") or {}
     orden = sorted([t[0] for t in TEMAS], key=lambda k: (prev.get(k) or {}).get("fecha", ""))
     cache, t0, n = dict(prev), time.time(), 0
     for tid in orden:
@@ -337,22 +345,33 @@ def main():
             raise RuntimeError("sin precios del ACWI ni de respaldo")
     acwi = weekly_frame(W, [REF])[REF]
     out_t, fuentes = [], {"wiki": 0, "gdelt": 0, "trends": 0}
+    try:
+        PUB.update(json.loads(http_get(SITE + "data/radar.json", ua=UA, tries=2)))
+    except Exception as e:  # noqa: BLE001
+        log("Sin radar.json publicado:", str(e)[:80])
     GD, cache_gd = gdelt_rotacion()
+    cache_wk = dict(PUB.get("cache_wiki") or {})
     for tid, nombre, arts, consulta, patron, cands in TEMAS:
         ser = {}
         try:
             tot = {}
             for a in arts:
-                for k, v in wiki(a).items():
+                for k, v in wiki_con_reintento(a).items():
                     tot[k] = tot.get(k, 0) + v
-                time.sleep(0.2)
+                time.sleep(0.3)
             w = semanal(tot)
             if TOT is None:
                 raise RuntimeError("sin total de Wikipedia para normalizar")
-            ser["wiki"] = sin_picos((w / TOT.reindex(w.index) * 1e6).dropna())
+            ws = (w / TOT.reindex(w.index) * 1e6).dropna()
+            cache_wk[tid] = {"fecha": NOW.date().isoformat(), "desde": ws.index[0].date().isoformat(), "v": [round(float(x), 3) for x in ws.values]}
+            ser["wiki"] = sin_picos(ws)
             fuentes["wiki"] += 1
         except Exception as e:  # noqa: BLE001
-            ERRORS.append({"fuente": "Wikipedia", "serie": tid, "motivo": str(e)[:150]})
+            c = cache_wk.get(tid)
+            ERRORS.append({"fuente": "Wikipedia", "serie": tid, "motivo": str(e)[:150] + (f" (se usa la serie publicada del {c['fecha']})" if c else "")})
+            if c:
+                ser["wiki"] = sin_picos(pd.Series(c["v"], index=pd.date_range(c["desde"], periods=len(c["v"]), freq="W-FRI"), dtype=float))
+                fuentes["wiki"] += 1
         if tid in GD and len(GD[tid]):
             ser["gdelt"] = sin_picos(GD[tid])
             fuentes["gdelt"] += 1
@@ -409,8 +428,10 @@ def main():
            "precios": "Yahoo Finance semanal con dividendos; cesta con igual peso frente al MSCI ACWI (ACWI)." if REF == "ACWI" else
                        f"Yahoo Finance semanal con dividendos; cesta con igual peso frente a {REF} (el ACWI no respondió en esta actualización).",
            "referencia": REF,
-           "cache_gdelt": cache_gd}
+           "cache_gdelt": cache_gd, "cache_wiki": cache_wk}
     json.dump(res, open(os.path.join(DATA, "radar.json"), "w"), ensure_ascii=False, separators=(",", ":"))
+    for e in ERRORS:
+        log(f"  incidencia · {e['fuente']} · {e['serie']} · {e['motivo']}")
     log(f"radar.json escrito · {len(out_t)} temas · {len(ERRORS)} errores")
     return 0
 
