@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       pasos:
-        description: "Pasos separados por comas: universo, riesgo, geo, estres, prob, muestra (datos publicados de valores de ejemplo), tipos10, top10 (con los datos publicados), radar, red, rhist (historia de la red)"
+        description: "Pasos separados por comas: universo, riesgo, geo, estres, prob, muestra (datos publicados de valores de ejemplo), tipos10, top10 (con los datos publicados), radar, red, rhist (historia de la red), fuentes"
         default: "riesgo,geo,estres"
 permissions:
   contents: read
@@ -96,6 +96,12 @@ jobs:
           mkdir -p data && curl -fsSL "https://baigar04.github.io/screener/data/universe.json" -o data/universe.json
           python scripts/fetch_red.py --historia
           echo "RHISTB64:$(gzip -c scripts/datos/red_hist.json | base64 -w0)"
+      - name: Fuentes (bloque 6)
+        if: contains(inputs.pasos, 'fuentes')
+        run: |
+          mkdir -p data
+          python scripts/fetch_fuentes.py
+          echo "FUENTESB64:$(gzip -c data/fuentes.json | base64 -w0)"
       - name: Muestra de datos publicados (para probar la web con cifras reales)
         if: contains(inputs.pasos, 'muestra')
         run: |

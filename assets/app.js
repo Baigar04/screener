@@ -18,6 +18,7 @@ const NAV = [
   ["escenarios", "Escenarios", true],
   ["adelantarse", "Adelantarse", true],
   ["laboratorio", "Laboratorio", true],
+  ["fuentes", "Fuentes", true],
   ["diario", "Diario de decisiones", true],
 ];
 /* 6 áreas con un propósito cada una (reorganización del 25-nov-2026); dentro de cada área, sus secciones.
@@ -28,7 +29,7 @@ const AREAS = [
   ["contexto", "Contexto", ["riesgo", "geopolitica", "radar", "contagio"]],
   ["screener", "Screener", ["screener", "comparar", "smart"]],
   ["cartera", "Cartera", ["seguimiento", "carteras", "escenarios"]],
-  ["investigacion", "Investigación", ["diario", "laboratorio"]],
+  ["investigacion", "Investigación", ["diario", "laboratorio", "fuentes"]],
 ];
 const areaOf = (v) => AREAS.find((a) => a[2].includes(v)) || AREAS[0];
 /* Ficha de empresa (página propia, Fase 6): 9 apartados en la barra lateral */
@@ -176,6 +177,7 @@ ICONS.contexto = "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c2.5 2.5 3.8 
 ICONS.investigacion = "M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h4";
 ICONS.radar = "M12 12l7-7M12 3a9 9 0 1 0 9 9M12 7a5 5 0 1 0 5 5M12 11a1 1 0 1 0 1 1";
 ICONS.contagio = "M12 12m-3 0a3 3 0 1 0 6 0a3 3 0 1 0-6 0M5 5l4.5 4.5M19 5l-4.5 4.5M5 19l4.5-4.5M19 19l-4.5-4.5";
+ICONS.fuentes = "M4 5h7v14H4zM13 5h7v14h-7zM6 9h3M6 12h3M15 9h3M15 12h3";
 ICONS.informe = "M6 3h12v18H6zM9 7h6M9 11h6M9 15h4";
 ICONS.diario = "M6 3h10l3 3v15H6zM9 8h7M9 12h7M9 16h4";
 Object.assign(ICONS, { resumen: "M4 6h16M4 12h16M4 18h10", grafico: "M3 3v18h18M7 15l4-4 3 3 5-6", fund: "M5 21V10M10 21V4M15 21v-7M20 21v-11",
