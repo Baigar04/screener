@@ -93,9 +93,15 @@ def viernes(d):
 def universo():
     miembros, nombres = {}, {}
     for y in ANIOS:
-        j = json.loads(sec(f"https://data.sec.gov/api/xbrl/frames/dei/EntityPublicFloat/USD/CY{y}Q2I.json"))
-        d = [x for x in j["data"] if x.get("val", 0) > 0]
-        d.sort(key=lambda x: -x["val"])
+        # la flotante se declara a mitad del ejercicio: las empresas con ejercicio no natural (Apple, Microsoft…) la fechan en otro mes.
+        # Para la cesta del año y vale la última declarada entre el 1-jul-(y-1) y el 30-jun-y (ya presentada el 1-abr-(y+1)).
+        ult = {}
+        for yy, q in ((y - 1, 3), (y - 1, 4), (y, 1), (y, 2)):
+            j = json.loads(sec(f"https://data.sec.gov/api/xbrl/frames/dei/EntityPublicFloat/USD/CY{yy}Q{q}I.json"))
+            for x in j["data"]:
+                if x.get("val", 0) > 0 and (x["cik"] not in ult or x["end"] > ult[x["cik"]]["end"]):
+                    ult[x["cik"]] = x
+        d = sorted(ult.values(), key=lambda x: -x["val"])
         top = d[:TOP]
         miembros[y] = [(x["cik"], x["val"]) for x in top]
         for x in top:
