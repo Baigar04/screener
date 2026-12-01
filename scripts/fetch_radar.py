@@ -161,7 +161,7 @@ def wiki_con_reintento(articulo):
             return wiki(articulo)
         except Exception as e:  # noqa: BLE001
             last = e
-            time.sleep(5 * (i + 1))
+            time.sleep(20 * (i + 1))   # Wikimedia también responde 429 a veces desde GitHub
     raise RuntimeError(f"{articulo}: {str(last)[:100]}")
 
 
