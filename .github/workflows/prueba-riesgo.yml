@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       pasos:
-        description: "Pasos separados por comas: universo, riesgo, geo, estres, prob, muestra (datos publicados de valores de ejemplo), tipos10, top10 (con los datos publicados), radar, red, rhist (historia de la red), fuentes"
+        description: "Pasos separados por comas: universo, riesgo, geo, estres, prob, muestra (datos publicados de valores de ejemplo), tipos10, top10 (con los datos publicados), radar, red, rhist (historia de la red), fuentes, sonda"
         default: "riesgo,geo,estres"
 permissions:
   contents: read
@@ -102,6 +102,12 @@ jobs:
           mkdir -p data
           python scripts/fetch_fuentes.py
           echo "FUENTESB64:$(gzip -c data/fuentes.json | base64 -w0)"
+      - name: Sonda del universo histórico (fase 2)
+        if: contains(inputs.pasos, 'sonda')
+        env:
+          SEC_UA: ${{ secrets.SEC_UA }}
+          TIINGO_KEY: ${{ secrets.TIINGO_KEY }}
+        run: python scripts/sonda_historico.py
       - name: Muestra de datos publicados (para probar la web con cifras reales)
         if: contains(inputs.pasos, 'muestra')
         run: |
