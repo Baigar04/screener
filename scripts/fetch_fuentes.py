@@ -127,6 +127,7 @@ def resolver(f, cache):
         ok, vistos = [], set()
         for term in terms:
             j = json.loads(http_get("https://itunes.apple.com/search?" + urllib.parse.urlencode({"term": term, "media": "podcast", "limit": 25}), ua=UA))
+            log(f"  iTunes «{term}»: " + " | ".join(f"{r.get('collectionName')} ({(r.get('releaseDate') or '')[:10]})" for r in j.get("results", [])[:8]))
             for r in j.get("results", []):
                 if r.get("feedUrl") and r["feedUrl"] not in vistos and palabras(term) <= palabras(r.get("collectionName", "")):
                     vistos.add(r["feedUrl"])
@@ -140,6 +141,7 @@ def resolver(f, cache):
             try:
                 its = piezas(http_get(r["feedUrl"], ua=UA, timeout=40, tries=1))
                 d = max((x[0] for x in its), default="")
+                log(f"  feed {r['feedUrl'][:70]} · último {d[:10]}")
                 if d > fmax:
                     mejor, fmax = r["feedUrl"], d
             except Exception:  # noqa: BLE001
