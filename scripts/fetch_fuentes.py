@@ -123,14 +123,28 @@ def resolver(f, cache):
     if f["id"] in cache:
         return cache[f["id"]]
     if f.get("itunes"):
-        term = f["itunes"]
-        j = json.loads(http_get("https://itunes.apple.com/search?" + urllib.parse.urlencode({"term": term, "media": "podcast", "limit": 15}), ua=UA))
-        res = [r for r in j.get("results", []) if r.get("feedUrl")]
-        ok = [r for r in res if palabras(term) <= palabras(r.get("collectionName", ""))]
+        terms = f["itunes"] if isinstance(f["itunes"], list) else [f["itunes"]]
+        ok, vistos = [], set()
+        for term in terms:
+            j = json.loads(http_get("https://itunes.apple.com/search?" + urllib.parse.urlencode({"term": term, "media": "podcast", "limit": 25}), ua=UA))
+            for r in j.get("results", []):
+                if r.get("feedUrl") and r["feedUrl"] not in vistos and palabras(term) <= palabras(r.get("collectionName", "")):
+                    vistos.add(r["feedUrl"])
+                    ok.append(r)
         if not ok:
-            raise RuntimeError(f"Apple Podcasts no encuentra «{term}»")
-        ok.sort(key=lambda r: r.get("releaseDate") or "", reverse=True)   # si hay varios, el que sigue publicando
-        url = ok[0]["feedUrl"]
+            raise RuntimeError(f"Apple Podcasts no encuentra «{' / '.join(terms)}»")
+        ok.sort(key=lambda r: r.get("releaseDate") or "", reverse=True)
+        # si hay varios, se queda con el feed que de verdad publica más reciente (Apple puede listar feeds abandonados)
+        mejor, fmax = ok[0]["feedUrl"], ""
+        for r in ok[:4]:
+            try:
+                its = piezas(http_get(r["feedUrl"], ua=UA, timeout=40, tries=1))
+                d = max((x[0] for x in its), default="")
+                if d > fmax:
+                    mejor, fmax = r["feedUrl"], d
+            except Exception:  # noqa: BLE001
+                pass
+        url = mejor
     elif f.get("youtube"):
         hs = f["youtube"] if isinstance(f["youtube"], list) else [f["youtube"]]
         m, last = None, None

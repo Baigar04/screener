@@ -355,7 +355,11 @@
    "estrella": false,
    "sector": "finanzas",
    "idioma": "en",
-   "itunes": "Goldman Sachs Exchanges",
+   "itunes": [
+    "Goldman Sachs Exchanges",
+    "Exchanges at Goldman Sachs",
+    "Goldman Sachs The Markets"
+   ],
    "web": "https://www.goldmansachs.com/insights/podcasts",
    "por_que": "Visión del banco: útil para saber qué piensa Wall Street, con su interés comercial."
   },
@@ -379,7 +383,10 @@
    "estrella": false,
    "sector": "general",
    "idioma": "en",
-   "itunes": "Animal Spirits Podcast",
+   "itunes": [
+    "Animal Spirits Podcast",
+    "Animal Spirits"
+   ],
    "web": "https://www.ritholtzwealth.com/",
    "por_que": "Conversación de mercados de una gestora; ameno, con su sesgo."
   },
