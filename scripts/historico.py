@@ -110,16 +110,29 @@ def universo():
                     act[x["cik"]] = max(act.get(x["cik"], 0), x["val"])
             except Exception as e:  # noqa: BLE001
                 log("  activos", yy, q, str(e)[:80])
-        malas = [x for x in ult.values() if x["val"] > 5e12 or (act.get(x["cik"]) and x["val"] > 100 * act[x["cik"]])]
-        for x in malas:
-            ult.pop(x["cik"], None)
+        def plausible(v, a):
+            return v <= 5e12 and (not a or v <= 100 * a)
+        malas, corregidas = [], 0
+        for x in list(ult.values()):
+            a = act.get(x["cik"])
+            if plausible(x["val"], a):
+                continue
+            # error de escala típico: la cifra va en miles o millones de $ aunque la unidad diga $
+            for f in (1e3, 1e6):
+                if a and plausible(x["val"] / f, a) and x["val"] / f >= 0.01 * a:
+                    x["val"] = x["val"] / f
+                    corregidas += 1
+                    break
+            else:
+                malas.append(x)
+                ult.pop(x["cik"], None)
         errores.setdefault(y, [(x["cik"], x["entityName"], x["val"], act.get(x["cik"])) for x in sorted(malas, key=lambda x: -x["val"])])
         d = sorted(ult.values(), key=lambda x: -x["val"])
         top = d[:TOP]
         miembros[y] = [(x["cik"], x["val"]) for x in top]
         for x in top:
             nombres.setdefault(x["cik"], x["entityName"])
-        log(f"Flotante {y}: {len(d)} empresas declaran; corte del puesto {TOP}: {top[-1]['val'] / 1e9:.2f} mil M$ · descartadas por cifra imposible: {len(malas)} "
+        log(f"Flotante {y}: {len(d)} empresas declaran; corte del puesto {TOP}: {top[-1]['val'] / 1e9:.2f} mil M$ · escala corregida: {corregidas} · descartadas por cifra imposible: {len(malas)} "
             + ", ".join(f"{n[:22]} {v / 1e9:.0f}" for _, n, v, _ in errores[y][:4]))
     ciks = set(nombres)
     tx = json.loads(sec("https://www.sec.gov/files/company_tickers_exchange.json"))
