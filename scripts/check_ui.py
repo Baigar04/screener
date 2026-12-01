@@ -486,6 +486,28 @@ def r1(pg, base):
     check("R1: noticias desplegables en la ficha", nd >= 1 or "Sin noticias" in (pg.text_content("#view") or ""), f"{nd} noticias")
 
 
+def fuentes(pg, base):
+    """Bloque 6: Investigación › Fuentes con niveles, vídeo de la semana, filtros y enlaces a la fuente."""
+    pg.set_viewport_size({"width": 1440, "height": 900})
+    pg.goto(base + "#/fuentes")
+    pg.wait_for_selector("#view .fu-g", timeout=60000)
+    t = pg.text_content("#view") or ""
+    n = pg.locator(".fu-c").count()
+    check("Fuentes: lista con niveles", n >= 20 and "Vídeo de la semana" in t and "Niveles." in t, str(n))
+    check("Fuentes: en el área Investigación", pg.locator('#nav [data-area="investigacion"].on').count() == 1)
+    pg.click('[data-futipo="podcast"]')
+    pg.wait_for_timeout(500)
+    m = pg.locator(".fu-c").count()
+    check("Fuentes: filtro por tipo", 0 < m < n, f"{m} de {n}")
+    pg.click('[data-futipo="todos"]')
+    check("Fuentes: enlaces externos a la fuente", pg.locator(".fu-c a[target=_blank]").count() >= 20)
+    pg.set_viewport_size({"width": 390, "height": 844})
+    pg.goto(base + "#/fuentes")
+    pg.wait_for_timeout(2000)
+    check("Fuentes: sin desborde a 390 px", pg.evaluate("document.documentElement.scrollWidth") <= 392)
+    pg.set_viewport_size({"width": 1366, "height": 900})
+
+
 def ra4(pg, base):
     """Ra4: exámenes publicados en Radar y Red, y bloque «Modas y dependencias» en el Informe."""
     pg.set_viewport_size({"width": 1440, "height": 900})
@@ -683,7 +705,7 @@ def main():
         errs = []
         where = ["inicio"]
         pg.on("pageerror", lambda e: errs.append(f"{where[0]}: {e}"))
-        for fn in (fichas, navegacion, movil, fase2, tanda2, fase5, fase6, fase7, fase9, diseno1, diseno3, ranking, grafico, riesgo, geopolitica, escenarios, r1, r2, r3, r4, radar, contagio, ra4):
+        for fn in (fichas, navegacion, movil, fase2, tanda2, fase5, fase6, fase7, fase9, diseno1, diseno3, ranking, grafico, riesgo, geopolitica, escenarios, r1, r2, r3, r4, radar, contagio, ra4, fuentes):
             try:
                 fn(pg, base)
             except Exception as e:  # noqa: BLE001

@@ -112,6 +112,11 @@ def video_semana(fuentes, sector=None, ahora=None):
 
 
 # ---------------------------------------------------------------- resolución de direcciones
+def palabras(s):
+    s = s.lower().replace("’", "'").replace("‘", "'")
+    return set(re.findall(r"[a-z0-9']+", s))
+
+
 def resolver(f, cache):
     if f.get("rss"):
         return f["rss"]
@@ -119,18 +124,26 @@ def resolver(f, cache):
         return cache[f["id"]]
     if f.get("itunes"):
         term = f["itunes"]
-        j = json.loads(http_get("https://itunes.apple.com/search?" + urllib.parse.urlencode({"term": term, "media": "podcast", "limit": 10}), ua=UA))
-        t = term.lower()
+        j = json.loads(http_get("https://itunes.apple.com/search?" + urllib.parse.urlencode({"term": term, "media": "podcast", "limit": 15}), ua=UA))
         res = [r for r in j.get("results", []) if r.get("feedUrl")]
-        ok = [r for r in res if r.get("collectionName", "").lower() == t] or [r for r in res if t in r.get("collectionName", "").lower()]
+        ok = [r for r in res if palabras(term) <= palabras(r.get("collectionName", ""))]
         if not ok:
             raise RuntimeError(f"Apple Podcasts no encuentra «{term}»")
+        ok.sort(key=lambda r: r.get("releaseDate") or "", reverse=True)   # si hay varios, el que sigue publicando
         url = ok[0]["feedUrl"]
     elif f.get("youtube"):
-        page = http_get(f"https://www.youtube.com/@{f['youtube']}", ua=UA, timeout=40)
-        m = re.search(r'"(?:channelId|externalId)":"(UC[\w-]{22})"', page) or re.search(r"channel/(UC[\w-]{22})", page)
+        hs = f["youtube"] if isinstance(f["youtube"], list) else [f["youtube"]]
+        m, last = None, None
+        for h in hs:
+            try:
+                page = http_get(f"https://www.youtube.com/@{h}", ua=UA, timeout=40, tries=1)
+                m = re.search(r'"(?:channelId|externalId)":"(UC[\w-]{22})"', page) or re.search(r"channel/(UC[\w-]{22})", page)
+                if m:
+                    break
+            except Exception as e:  # noqa: BLE001
+                last = e
         if not m:
-            raise RuntimeError(f"no se encuentra el canal @{f['youtube']}")
+            raise RuntimeError(f"no se encuentra el canal ({', '.join('@' + h for h in hs)}): {str(last)[:60]}")
         url = f"https://www.youtube.com/feeds/videos.xml?channel_id={m.group(1)}"
     else:
         raise RuntimeError("sin dirección")
@@ -150,6 +163,10 @@ def main():
     out = []
     for f in L:
         r = {k: f.get(k) for k in ("id", "nombre", "tipo", "nivel", "estrella", "sector", "idioma", "web", "por_que")}
+        if f.get("solo_enlace"):
+            r.update({"estado": "solo enlace", "fallos": 0, "items": [], "revisar": False})
+            out.append(r)
+            continue
         try:
             url = resolver(f, cache)
             its = piezas(http_get(url, ua=UA, timeout=60))
@@ -171,7 +188,7 @@ def main():
     for k, v in vs.items():
         log(f"Vídeo de la semana · {k}: " + (f"{v['fuente']} · {v['fecha'][:10]} · {v['titulo'][:70]}" if v else "sin vídeo"))
     res = {"generado": NOW.isoformat(timespec="seconds"), "errores": ERRORS, "fuentes": out, "video_semana": vs,
-           "resueltas": cache, "ok": sum(1 for x in out if x["estado"] == "ok"), "total": len(out),
+           "resueltas": cache, "ok": sum(1 for x in out if x["estado"] == "ok"), "total": sum(1 for x in out if x["estado"] != "solo enlace"),
            "regla_video": "El vídeo más reciente de los últimos 7 días de una fuente de vídeo de nivel A; si no hay, de nivel B; sin vídeos cortos."}
     json.dump(res, open(os.path.join(DATA, "fuentes.json"), "w"), ensure_ascii=False, separators=(",", ":"))
     log(f"fuentes.json escrito · {res['ok']} de {res['total']} fuentes responden")

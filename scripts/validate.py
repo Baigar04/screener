@@ -257,6 +257,18 @@ def v_prob(d, prev):
     return f"{len(M)} mercados · {sum(1 for m in M.values() if (m.get('examen') or {}).get('validado'))} validados · {len(V)} valores"
 
 
+def v_fuentes(d, prev):
+    check_generado(d, "fuentes.json")
+    F = d.get("fuentes") or []
+    check(len(F) >= 20, f"fuentes.json: solo {len(F)} fuentes")
+    check(d.get("ok", 0) >= d.get("total", 1) * 0.6, f"fuentes.json: solo responden {d.get('ok')} de {d.get('total')}")
+    for f in F:
+        check(f.get("nivel") in ("A", "B", "C") and f.get("web"), f"fuentes.json: fuente sin nivel o web ({f.get('id')})")
+        for it in f.get("items") or []:
+            check(len(it) == 4 and str(it[2]).startswith("http"), f"fuentes.json: pieza mal formada en {f.get('id')}")
+    return f"{d.get('ok')} de {d.get('total')} fuentes responden · vídeo general: {(d.get('video_semana') or {}).get('general', {}) and 'sí' or 'no'}"
+
+
 def v_red(d, prev):
     check_generado(d, "red.json")
     G = d.get("gigantes") or []
@@ -377,6 +389,7 @@ RULES = {
     "top10.json": v_top10,
     "radar.json": v_radar,
     "red.json": v_red,
+    "fuentes.json": v_fuentes,
     "smart.json": v_smart,
     "lab.json": v_lab,
     "fund_cache.json": v_dict("fund_cache.json"),
