@@ -143,7 +143,14 @@ def universo():
         if r.get("exchange") in ("NYSE", "Nasdaq", "NYSE American", "CBOE", "OTC") or r.get("exchange") is None:
             activos.setdefault(r["cik"], r["ticker"])
     # Tiingo: nombre de todos los tickers (activos e inactivos) y fechas de cotización
-    meta = json.loads(get(f"https://api.tiingo.com/tiingo/fundamentals/meta?token={TK}", {"Content-Type": "application/json"}, 180)) if TK else []
+    try:   # la lista de Tiingo cambia poco: si el límite horario la bloquea, se usa la guardada
+        meta = json.loads(get(f"https://api.tiingo.com/tiingo/fundamentals/meta?token={TK}", {"Content-Type": "application/json"}, 180, 1))
+        guardar("tiingo_meta.pkl.gz", [{k: m.get(k) for k in ("ticker", "name", "isActive", "isADR")} for m in meta])
+    except Exception as e:  # noqa: BLE001
+        meta = cargar("tiingo_meta.pkl.gz")
+        if not meta:
+            raise
+        log("Tiingo meta: se usa la copia guardada (", str(e)[:60], ")")
     z = zipfile.ZipFile(io.BytesIO(get("https://apimedia.tiingo.com/docs/tiingo/daily/supported_tickers.zip", {"User-Agent": UA_WEB}, 180)))
     fechas = {}
     for r in csv.DictReader(io.TextIOWrapper(z.open(z.namelist()[0]), "utf-8")):
