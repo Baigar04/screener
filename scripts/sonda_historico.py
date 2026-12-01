@@ -74,8 +74,10 @@ def sonda2():
     if st == 200:
         j = json.loads(b)
         print("  filas:", len(j), "· claves:", sorted(j[0].keys()) if j else None)
-        print("  ejemplos:", [{k: x.get(k) for k in ("ticker", "name", "isActive", "secFilings", "sector")} for x in j if x.get("ticker") in ("twtr", "celg", "xlnx", "aapl")])
+        print("  ejemplos:", [{k: x.get(k) for k in ("ticker", "name", "isActive", "secFilingWebsite", "sicCode")} for x in j if x.get("ticker") in ("twtr", "celg", "xlnx", "aapl")])
         act = [x for x in j if not x.get("isActive")]
+        con = sum(1 for x in j if "cik" in (x.get("secFilingWebsite") or "").lower() or "CIK" in (x.get("secFilingWebsite") or ""))
+        print("  con enlace a la SEC:", con, "de", len(j), "· inactivas con enlace:", sum(1 for x in act if x.get("secFilingWebsite")))
         print("  inactivas:", len(act))
     st, b, _ = get("https://www.sec.gov/files/company_tickers_exchange.json", SEC_UA)
     print("SEC company_tickers_exchange:", st, len(json.loads(b).get("data", [])) if st == 200 else "")
