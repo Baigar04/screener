@@ -34,6 +34,8 @@ CONCEPTOS = {  # concepto XBRL → nombre corto (primera versión presentada de 
     "ProceedsFromIssuanceOfCommonStock": "emisiones", "ShareBasedCompensation": "pagos_acciones",
 }
 DEI = {"EntityCommonStockSharesOutstanding": "acciones"}
+TODAS_VERSIONES = {"acciones_dil"}
+VERSION_FUND = 2    # sube cuando cambia lo que se extrae: obliga a releer companyfacts
 
 
 def log(*a):
@@ -274,6 +276,8 @@ def precios():
 def fundamentales():
     U = cargar("universo.pkl.gz")
     F = cargar("fund.pkl.gz", {"hechos": {}, "sic": {}, "fallos": {}})
+    if F.get("version") != VERSION_FUND:
+        F = {"hechos": {}, "sic": F.get("sic", {}), "fallos": {}, "version": VERSION_FUND}
     ciks = sorted(U["nombres"])
     pend = [c for c in ciks if c not in F["hechos"]]
     log(f"Fundamentales: {len(pend)} empresas pendientes de {len(ciks)}")
@@ -311,11 +315,12 @@ def extraer(j):
                 m = 0
                 if v.get("start"):
                     m = round((date.fromisoformat(v["end"]) - date.fromisoformat(v["start"])).days / 30.4)
-                key = (v["end"], m)
+                # acciones: todas las versiones (cada informe recalcula el año anterior tras un split; se compara dentro del mismo informe)
+                key = (v["end"], m, v["filed"]) if corto in TODAS_VERSIONES else (v["end"], m)
                 lst = out.setdefault(corto, {})
                 if key not in lst or v["filed"] < lst[key][1]:
                     lst[key] = (v["val"], v["filed"], v["form"])
-    return {c: sorted((e, m, val, fl, fo) for (e, m), (val, fl, fo) in d.items()) for c, d in out.items()}
+    return {c: sorted((k[0], k[1], val, fl, fo) for k, (val, fl, fo) in d.items()) for c, d in out.items()}
 
 
 def a_fecha(hechos, concepto, fecha, meses=None):
