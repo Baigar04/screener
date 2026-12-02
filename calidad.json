@@ -1,0 +1,132 @@
+{
+ "anios": {
+  "2016": {
+   "miembros": 1000,
+   "con_precio_80": 882,
+   "desaparecidas": 203,
+   "desaparecidas_con_precio": 187,
+   "con_fundamentales": 1000
+  },
+  "2017": {
+   "miembros": 1000,
+   "con_precio_80": 907,
+   "desaparecidas": 205,
+   "desaparecidas_con_precio": 189,
+   "con_fundamentales": 1000
+  },
+  "2018": {
+   "miembros": 1000,
+   "con_precio_80": 924,
+   "desaparecidas": 181,
+   "desaparecidas_con_precio": 163,
+   "con_fundamentales": 1000
+  },
+  "2019": {
+   "miembros": 1000,
+   "con_precio_80": 931,
+   "desaparecidas": 139,
+   "desaparecidas_con_precio": 125,
+   "con_fundamentales": 1000
+  },
+  "2020": {
+   "miembros": 1000,
+   "con_precio_80": 956,
+   "desaparecidas": 137,
+   "desaparecidas_con_precio": 130,
+   "con_fundamentales": 1000
+  },
+  "2021": {
+   "miembros": 1000,
+   "con_precio_80": 971,
+   "desaparecidas": 118,
+   "desaparecidas_con_precio": 113,
+   "con_fundamentales": 1000
+  },
+  "2022": {
+   "miembros": 1000,
+   "con_precio_80": 965,
+   "desaparecidas": 96,
+   "desaparecidas_con_precio": 85,
+   "con_fundamentales": 1000
+  },
+  "2023": {
+   "miembros": 1000,
+   "con_precio_80": 977,
+   "desaparecidas": 64,
+   "desaparecidas_con_precio": 59,
+   "con_fundamentales": 1000
+  },
+  "2024": {
+   "miembros": 1000,
+   "con_precio_80": 978,
+   "desaparecidas": 52,
+   "desaparecidas_con_precio": 50,
+   "con_fundamentales": 1000
+  },
+  "2025": {
+   "miembros": 1000,
+   "con_precio_80": 980,
+   "desaparecidas": 43,
+   "desaparecidas_con_precio": 40,
+   "con_fundamentales": 1000
+  },
+  "2026": {
+   "miembros": 1000,
+   "con_precio_80": 994,
+   "desaparecidas": 22,
+   "desaparecidas_con_precio": 20,
+   "con_fundamentales": 1000
+  }
+ },
+ "generado": "2026-12-02T08:12:43+00:00",
+ "saltos_80": {
+  "series_con_saltos": 214,
+  "saltos": 616,
+  "ejemplos": [
+   [
+    "HCMC",
+    54
+   ],
+   [
+    "EEGI",
+    45
+   ],
+   [
+    "MGTI",
+    23
+   ],
+   [
+    "CFOR",
+    14
+   ],
+   [
+    "BDRLQ",
+    13
+   ],
+   [
+    "REEMF",
+    12
+   ],
+   [
+    "CMBMF",
+    10
+   ],
+   [
+    "DTGI",
+    10
+   ],
+   [
+    "VIVC",
+    9
+   ],
+   [
+    "NVTAQ",
+    9
+   ]
+  ]
+ },
+ "sin": {
+  "sin_cruce": 136,
+  "ambiguo": 5
+ }
+}
