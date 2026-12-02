@@ -150,3 +150,32 @@ def resumen(df, n_hipotesis=8, p_ajustado=None):
         "caida_max_mejor": dd, "mejor_vs_universo": float((df["mejor"] - df["universo"]).mean()),
         "criterios": crit, "aprueba": all(crit.values()),
     }
+
+
+def examinar_cartera(R, elig, cartera, inicio="2016-04-01", minimo=10, hasta=None):
+    """Variante fijada para señales discretas (señal 8): cartera con mismo peso frente a todo el universo elegible.
+    `cartera(d, elegibles)` → conjunto. `hasta`: última fecha de rebalanceo con datos completos de la señal."""
+    idx = R.index
+    reb = [d for d in fechas_rebalanceo(idx, inicio) if hasta is None or d <= pd.Timestamp(hasta)]
+    filas, prev = [], {}
+    for i, d0 in enumerate(reb):
+        pos0 = idx.get_loc(d0)
+        compra = pos0 + 1
+        sig = fechas_rebalanceo(idx, inicio)
+        j = sig.index(d0)
+        venta = idx.get_loc(sig[j + 1]) + 1 if j + 1 < len(sig) and idx.get_loc(sig[j + 1]) + 1 < len(idx) else len(idx) - 1
+        if venta <= compra:
+            break
+        e = elig(d0)
+        c = sorted(cartera(d0, e) & e)
+        tramo = R.iloc[compra + 1: venta + 1]
+        uni = float((1 + tramo[list(e)].fillna(0.0)).prod().mean() - 1)
+        if len(c) < minimo:
+            prev = {}
+            continue
+        w = {m: 1 / len(c) for m in c}
+        rot = sum(abs(w.get(m, 0) - prev.get(m, 0)) for m in set(w) | set(prev))
+        prev = w
+        rc = float((1 + tramo[c].fillna(0.0)).prod().mean() - 1) - COSTE * rot
+        filas.append({"fecha": d0.date().isoformat(), "mejor": rc, "peor": uni, "dif": rc - uni, "universo": uni, "n": len(c)})
+    return pd.DataFrame(filas)

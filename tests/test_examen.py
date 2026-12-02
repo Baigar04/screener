@@ -59,3 +59,10 @@ def test_holm_y_quintiles():
     assert [round(p, 3) for p in examen.holm([0.01, 0.04, 0.03])] == [0.03, 0.06, 0.06]
     q = examen.quintiles({f"E{i}": i for i in range(100)}, lambda k: "A")
     assert q["E0"] == 1 and q["E99"] == 5 and (q == 3).sum() == 20
+
+
+def test_examinar_cartera():
+    R, cal = panel(beta=0.5, semilla=8)
+    top = set(cal.sort_values().index[-40:])
+    df = examen.examinar_cartera(R, lambda d: set(R.columns), lambda d, e: top)
+    assert len(df) > 30 and df["dif"].mean() > 0.01
