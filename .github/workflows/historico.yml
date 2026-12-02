@@ -66,9 +66,11 @@ jobs:
           }
           guardar
           if [ "${{ inputs.bucle }}" = "si" ]; then
-            for i in 1 2 3 4 5; do
+            for i in 1 2 3 4; do
               [ "$(cat hist/PENDIENTES 2>/dev/null)" = "0" ] && break
               sleep 3660
+              # no gastar el límite de Tiingo mientras corre la actualización diaria (su respaldo de precios lo usa)
+              while [ "$(date -u +%H)" = "03" ] || [ "$(date -u +%H)" = "04" ]; do sleep 600; done
               YAHOO=0 python scripts/historico.py precios calidad
               guardar
             done
