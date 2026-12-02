@@ -5,6 +5,7 @@ Pasos (se ejecutan por separado; todo se guarda en hist/, que el flujo historico
   universo       SEC (capitalización flotante del 10-K, 2015-2025) → 1.000 mayores por año; ticker de la SEC o cruce por nombre con Tiingo
   precios        semanales ajustados: Yahoo para las que cotizan; Tiingo (≤ TIINGO_LOTE por ejecución, con caché) para las desaparecidas
   fundamentales  SEC companyfacts con fecha de presentación y sector SIC
+  insiders       compras en mercado abierto de directivos (Form 4, conjuntos trimestrales de la SEC, 2012-hoy)
   calidad        cobertura por empresa y año, resumen
 """
 import gzip, io, json, os, pickle, re, sys, time, zipfile, csv, urllib.request, urllib.error
@@ -325,6 +326,66 @@ def a_fecha(hechos, concepto, fecha, meses=None):
             if best is None or e > best[0] or (e == best[0] and fl > best[2]):
                 best = (e, val, fl)
     return (best[0], best[1]) if best else None
+
+
+# ---------------------------------------------------------------- 3b. compras de directivos (Form 4, conjuntos trimestrales de la SEC)
+def _fecha(x):
+    x = (x or "").strip()
+    for f in ("%d-%b-%Y", "%Y-%m-%d", "%m/%d/%Y"):
+        try:
+            return datetime.strptime(x.title() if "-" in x and x[3:6].isalpha() else x, f).date().isoformat()
+        except ValueError:
+            pass
+    return ""
+
+
+def insiders():
+    U = cargar("universo.pkl.gz")
+    ciks = set(U["nombres"])
+    I = cargar("insiders.pkl.gz", {"compras": [], "trimestres": []})
+    hechos = set(I["trimestres"])
+    for y in range(2012, NOW.year + 1):
+        for q in (1, 2, 3, 4):
+            k = f"{y}q{q}"
+            if k in hechos or (y, q) > (NOW.year, (NOW.month - 1) // 3 + 1):
+                continue
+            try:
+                b = sec(f"https://www.sec.gov/files/structureddata/data/insider-transactions-data-sets/{k}_form345.zip")
+            except Exception as e:  # noqa: BLE001
+                log(f"  {k}: no disponible ({str(e)[:60]})")
+                continue
+            z = zipfile.ZipFile(io.BytesIO(b))
+            nombres = {n.split("/")[-1].upper(): n for n in z.namelist()}
+
+            def tabla(n):
+                return csv.DictReader(io.TextIOWrapper(z.open(nombres[n]), "utf-8", errors="replace"), delimiter="\t")
+            sub = {}
+            for r in tabla("SUBMISSION.TSV"):
+                try:
+                    c = int(r.get("ISSUERCIK") or 0)
+                except ValueError:
+                    continue
+                if c in ciks and (r.get("DOCUMENT_TYPE") or "").startswith("4"):
+                    sub[r["ACCESSION_NUMBER"]] = (c, _fecha(r.get("FILING_DATE")))
+            own = {}
+            for r in tabla("REPORTINGOWNER.TSV"):
+                if r["ACCESSION_NUMBER"] in sub:
+                    own.setdefault(r["ACCESSION_NUMBER"], r.get("RPTOWNERCIK"))
+            n = 0
+            for r in tabla("NONDERIV_TRANS.TSV"):
+                a = r["ACCESSION_NUMBER"]
+                if a in sub and (r.get("TRANS_CODE") or "").strip() == "P":
+                    c, fl = sub[a]
+                    try:
+                        val = float(r.get("TRANS_SHARES") or 0) * float(r.get("TRANS_PRICEPERSHARE") or 0)
+                    except ValueError:
+                        val = 0.0
+                    I["compras"].append((c, own.get(a) or "", fl, _fecha(r.get("TRANS_DATE")), val))
+                    n += 1
+            I["trimestres"].append(k)
+            log(f"  {k}: {len(sub)} Form 4 de empresas del universo · {n} compras en mercado abierto")
+            guardar("insiders.pkl.gz", I)
+    log(f"Directivos: {len(I['compras'])} compras en {len(I['trimestres'])} trimestres")
 
 
 # ---------------------------------------------------------------- 4. calidad
