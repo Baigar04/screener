@@ -7,6 +7,9 @@ on:
       pasos:
         description: "universo, precios, fundamentales, calidad (separados por espacios)"
         default: "universo precios fundamentales calidad"
+      bucle:
+        description: "Repetir «precios» cada hora hasta terminar las desaparecidas (máx. 5 h)"
+        default: "no"
   schedule:
     - cron: "40 0-2,6-23 * * *"
 permissions:
@@ -17,7 +20,7 @@ concurrency:
 jobs:
   historico:
     runs-on: ubuntu-latest
-    timeout-minutes: 240
+    timeout-minutes: 350
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -49,12 +52,26 @@ jobs:
         run: python scripts/historico.py ${{ steps.toca.outputs.pasos }}
       - name: Guardar hist/ en la rama historico
         if: steps.toca.outputs.pasos != ''
+        env:
+          SEC_UA: ${{ secrets.SEC_UA }}
+          TIINGO_KEY: ${{ secrets.TIINGO_KEY }}
         run: |
-          cd hist
-          git init -q && git checkout -q -b historico
-          git remote add origin "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git"
-          printf "# Universo histórico del examen (fase 2)\n\nGenerado por .github/workflows/historico.yml con scripts/historico.py. Reglas: claude/examen-f2-reglas.md.\n" > LEEME.md
-          git add -A
-          git -c user.name="github-actions[bot]" -c user.email="41898729+github-actions[bot]@users.noreply.github.com" commit -q -m "Histórico $(date -u +%FT%H:%M)"
-          git push -q -f origin historico
-          cat calidad.json 2>/dev/null | head -60 || true
+          guardar() {
+            ( cd hist && rm -rf .git && git init -q && git checkout -q -b historico
+              git remote add origin "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git"
+              printf "# Universo histórico del examen (fase 2)\n\nGenerado por .github/workflows/historico.yml con scripts/historico.py. Reglas: claude/examen-f2-reglas.md.\n" > LEEME.md
+              git add -A
+              git -c user.name="github-actions[bot]" -c user.email="41898729+github-actions[bot]@users.noreply.github.com" commit -q -m "Histórico $(date -u +%FT%H:%M)"
+              git push -q -f origin historico )
+          }
+          guardar
+          if [ "${{ inputs.bucle }}" = "si" ]; then
+            for i in 1 2 3 4 5; do
+              [ "$(cat hist/PENDIENTES 2>/dev/null)" = "0" ] && break
+              sleep 3660
+              YAHOO=0 python scripts/historico.py precios calidad
+              guardar
+            done
+          fi
+          cat hist/calidad.json | head -40
+          exit 0
