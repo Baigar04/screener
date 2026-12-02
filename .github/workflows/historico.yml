@@ -20,7 +20,7 @@ concurrency:
 jobs:
   historico:
     runs-on: ubuntu-latest
-    timeout-minutes: 350
+    timeout-minutes: 355
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -66,7 +66,7 @@ jobs:
           }
           guardar
           if [ "${{ inputs.bucle }}" = "si" ]; then
-            for i in 1 2 3 4; do
+            for i in 1 2 3 4 5; do
               [ "$(cat hist/PENDIENTES 2>/dev/null)" = "0" ] && break
               sleep 3660
               # no gastar el límite de Tiingo mientras corre la actualización diaria (su respaldo de precios lo usa)
