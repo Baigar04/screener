@@ -382,6 +382,13 @@ const TEMPLATES = {
   "Crecimiento": { crec_ventas: ">10", crec_bpa: ">15" }, "Dividendo": { div: ">3", deuda: "<3" },
   "Momentum": { r3m: ">10", mm200: "sobre", veredicto: "Alcista" }, "Rebote técnico": { rsi: "<30", per_vs_sector: "0" },
 };
+/* Plantillas de «Hoy › Empresas a investigar» (fase 4): filtros con reglas fijas, sin ventaja demostrada (fase 3) */
+const IDEAS = {
+  "Calidad a precio razonable": [{ roe: ">15", per_vs_sector: "0", deuda: "<2" }, "ROE > 15 %, PER por debajo de su sector y deuda neta < 2× EBITDA."],
+  "Valor y solidez": [{ per: "<15", per_vs_sector: "-15", deuda: "<3" }, "PER < 15, más de un 15 % por debajo de su sector y deuda < 3× EBITDA."],
+  "Crecimiento de calidad": [{ crec_ventas: ">10", roe: ">15", margen_op: ">20" }, "Ventas +10 %, ROE > 15 % y margen operativo > 20 %."],
+  "Dividendo sostenible": [{ div: ">3", deuda: "<3", roe: ">10" }, "Dividendo > 3 %, deuda < 3× EBITDA y ROE > 10 %."],
+};
 const TEMPLATE_TXT = {
   "Valor": "Baratas frente a su sector y sin exceso de deuda.", "Calidad": "Alta rentabilidad, márgenes amplios y balance sano.",
   "Crecimiento": "Ventas y beneficios creciendo con fuerza.", "Dividendo": "Dividendo superior al 3 % con deuda controlada.",
@@ -858,7 +865,10 @@ H.closeDrawer = () => { document.getElementById("drawer").classList.remove("full
 document.addEventListener("click", (e) => { if (e.target.closest("#drawerClose") || e.target.id === "overlay") document.getElementById("drawer").classList.remove("full"); }, true);
 
 window.SCRUni = () => (E.uni ? E.uni.filas : []);
-window.SCREq = { sc: () => E.sc, changeOf: (s) => changeOf(s), watch: () => E.watch, scoreBadge: (v) => scoreBadge(v), cmp: () => E.cmp, saved: () => E.saved,
+function pasaF(r, f) { return Object.entries(f).every(([id, v]) => { const d = FILTERS.find((x) => x[0] === id); return !d || !v || d[4](r, v); }); }
+window.SCREq = { ideas: () => IDEAS, pasa: pasaF,
+  irIdea: (n) => { const x = IDEAS[n]; if (!x) return; E.f = { ...x[0] }; E.rng = {}; E.tmpl = null; E.q = ""; persist(); H.go("screener"); },
+  sc: () => E.sc, changeOf: (s) => changeOf(s), watch: () => E.watch, scoreBadge: (v) => scoreBadge(v), cmp: () => E.cmp, saved: () => E.saved,
   applySaved: (i) => { const x = E.saved[i]; if (!x) return; E.f = { ...x.f }; E.rng = { ...(x.r || {}) }; E.tmpl = null; persist(); H.go("screener"); } };
 window.SCRFiltered = () => (E.uni ? filtered() : []);
 window.SCREnsureUni = () => ensure();

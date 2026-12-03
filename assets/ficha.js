@@ -726,7 +726,7 @@ function informeFrase(c, X) {
 function hzCard(title, pill, big, sub, body, foot) {
   return `<div class="inf-hz"><div class="inf-hz-h">${title}<span>${pill}</span></div><div class="inf-hz-big num">${big}</div><div class="inf-hz-s">${sub}</div>${body || ""}${foot ? H.ui.exp(foot, "Por qué esta cifra y su fiabilidad") : ""}</div>`;
 }
-function secInforme(c) {
+function secInforme(c, modo = "evidencia") {
   const { r } = c, k = K(), RS = window.SCRStress, RP = window.SCRProb, RR = window.SCRRisk, RG = window.SCRGeo;
   RS?.ensure?.(); RP?.ensure?.(); RR?.ensure?.(); RG?.ensure?.();
   const V = RS?.data?.()?.valores?.[r.sym], mk = V?.m || RP?.of?.(r.sym)?.mk;
@@ -798,6 +798,7 @@ function secInforme(c) {
   if (B.ver === "Aguanta") inv.push("El flujo de caja libre pasa a negativo con deuda neta.");
   inv.push("Ventas netas de directivos o salida de superinversores.");
   if (r.resultados && r.resultados >= new Date().toISOString().slice(0, 10)) inv.push(`Resultados del ${fmtDate(r.resultados)} por debajo de lo esperado o con guía a la baja.`);
+  if (modo === "decision") return decision(c, { VD, X, h3, B, E, rows, favor, contra: [...contra, ...R.todo], inv, li });
   const det = window.SCRProb || window.SCRStress ? `<details class="ui-det inf-det"><summary>Detalle completo: probabilidad, stress test con los 12 escenarios y estrés del balance</summary><div class="ui-det-b">${secRiesgo(c)}</div></details>` : "";
   return `<div class="inf">
     <div class="inf-print">Informe del valor · ${esc(r.nombre || r.sym)} (${esc(r.sym)}) · ${new Date().toISOString().slice(0, 10)} · cierre ${fmtDate(r.fecha_precio)} · Screener de Borja (baigar04.github.io/screener). Cifras con su fuente; las etiquetas y escenarios son reglas, no recomendaciones.</div>
@@ -812,9 +813,71 @@ function secInforme(c) {
     <div class="inf-2 inf-rc">${box("Qué invalidaría la tesis", `<ul class="inf-ul">${inv.map((x) => `<li>${x}</li>`).join("")}</ul><div class="method keep">Se recalcula con cada actualización.</div>`)}${box("Tu investigación", `<div class="f-ev">${myResearch(c)}</div>`, "diario de decisiones")}</div>
     ${apuestaBox(c, E, rows)}
     ${box("Modas y dependencias", modasDep(r.sym), "Radar y red de contagio · solo contexto")}
-    ${det}</div>`;
+    ${det}
+    <h2 class="sec">Tu investigación</h2>${secInvest(c)}</div>`;
 }
 
+
+/* ---------- Fase 4 · pestaña Decisión: conclusión, precio frente a escenarios, 8 criterios, fortalezas y riesgos ---------- */
+const SEM = { bien: ["BIEN", "pos"], neutro: ["NEUTRO", "hint"], ojo: ["OJO", "warn"], mal: ["MAL", "neg"], sd: ["S. D.", "hint"] };
+function peorQ(items, g) {
+  const xs = items.filter((x) => x.g === g && x.s !== "na");
+  if (!xs.length) return null;
+  const k = xs.some((x) => x.s === "bad") ? "mal" : xs.some((x) => x.s === "warn") ? "ojo" : "bien";
+  const x = xs.find((y) => y.s === (k === "mal" ? "bad" : k === "ojo" ? "warn" : "ok")) || xs[0];
+  return [k, `${x.t.replace(/ \(.*\)$/, "")}: ${(x.sv || x.v).replace(/<[^>]+>/g, "")}`];
+}
+function criterios(c, o) {
+  const { r } = c, { items } = quality(c), out = [];
+  const add = (t, v) => out.push([t, ...(v || ["sd", "sin dato"])]);
+  add("Calidad del beneficio", peorQ(items, "b"));
+  const bq = peorQ(items, "s");
+  const bs = o.B.ver === "Rompe" ? ["mal", "rompe con el beneficio −30 %"] : o.B.ver === "Tensión" ? ["ojo", "en tensión con el beneficio −30 %"] : null;
+  add("Balance", bs && (!bq || bq[0] !== "mal") ? bs : bq || (o.B.ver === "Aguanta" ? ["bien", "aguanta el beneficio −30 %"] : null));
+  add("Dilución", peorQ(items, "d"));
+  const pv = r.per_vs_sector;
+  add("Valoración frente a su sector", pv == null ? null : pv < -10 ? ["bien", `PER ${nf(-pv, 0)} % por debajo de su sector`] : pv > 30 ? ["mal", `PER ${nf(pv, 0)} % por encima de su sector`] : pv > 10 ? ["ojo", `PER ${nf(pv, 0)} % por encima de su sector`] : ["neutro", "PER en línea con su sector"]);
+  const S3 = o.E && !o.E.na ? o.E.S : null;
+  add("Precio frente a escenarios", !S3 || S3[1].up == null ? null : S3[2].up != null && S3[2].up < 0 ? ["mal", "por encima incluso del escenario alcista"] : S3[1].up >= 15 ? ["bien", `${sgn(S3[1].up, 0)} % hasta el escenario base`] : S3[1].up <= -15 ? ["ojo", `${sgn(S3[1].up, 0)} % frente al escenario base`] : ["neutro", `${sgn(S3[1].up, 0)} % frente al escenario base`]);
+  const w = o.rows ? o.rows.filter((x) => x.v != null).sort((a, b) => a.v - b.v)[0] : null;
+  add("Peor stress test", !w ? null : [w.ver === "Rompe" ? "mal" : w.ver === "Tensión" ? "ojo" : "bien", `${w.e.etiqueta || w.e.nombre}: ${sgn(w.v, 0)} % (su bolsa ${w.ref == null ? "—" : sgn(w.ref, 0) + " %"})`]);
+  add("Riesgo de su bolsa (3 meses)", !o.h3 ? null : !o.h3.validado ? ["sd", `${o.h3.nombre}: sin modelo validado`] : [/alerta/i.test(o.h3.regimen) ? "mal" : /normal/i.test(o.h3.regimen) ? "bien" : "ojo", `${o.h3.nombre}: ${o.h3.regimen.toLowerCase()} (${nf(o.h3.p, 0)} % frente a ${nf(o.h3.base, 0)} % de media)`]);
+  add("Técnico", !r.veredicto ? null : [r.veredicto === "Alcista" ? "bien" : r.veredicto === "Bajista" ? "mal" : "neutro", `${r.veredicto.toLowerCase()}${r.rsi != null ? ` · RSI ${nf(r.rsi, 0)}` : ""}`]);
+  return out;
+}
+function escenBar(E, r) {
+  if (!E || E.na) return `<div class="hint">Sin escenarios para este valor (${esc(E?.na || "módulo no disponible")}).</div>`;
+  const v = E.S.map((x) => x.px).filter((x) => x > 0), p = r.precio;
+  if (!v.length || !p) return `<div class="hint">El escenario base sale negativo con estos supuestos.</div>`;
+  const lo = Math.min(...v, p) * 0.9, hi = Math.max(...v, p) * 1.05, x = (z) => (((z - lo) / (hi - lo)) * 100).toFixed(1);
+  const cur = esc(E.moneda === "GBp" ? "p" : E.moneda || "");
+  let prev = -99, alt = 0;   /* etiquetas escalonadas cuando dos marcas quedan juntas */
+  const mk = E.S.map((s) => { if (!(s.px > 0)) return ""; const xp = +x(s.px); alt = xp - prev < 14 ? alt + 1 : 0; prev = xp;
+    return `<div class="eb-m ${s.t === "Base" ? "b" : ""}" style="left:${xp}%"><span style="bottom:${20 + alt * 15}px">${s.t} ${nf(s.px, 0)}</span></div>`; }).join("");
+  const a = E.S[0].px > 0 ? x(E.S[0].px) : 0, b = E.S[2].px > 0 ? x(E.S[2].px) : 100;
+  return `<div class="eb" role="img" aria-label="Precio ${nf(p, 2)} frente a escenarios bajista, base y alcista"><div class="eb-r"></div><div class="eb-s" style="left:${a}%;width:${(b - a).toFixed(1)}%"></div>${mk}<div class="eb-p" style="left:${x(p)}%"><span>Precio ${nf(p, 2)} ${cur}</span></div></div>
+    <div class="hint">${E.gi?.g != null ? `El precio descuenta ventas a ${sgn(E.gi.g, 1)} % anual 5 años; su historia, ${sgn(E.cg, 1)} %.` : esc(window.SCRTesis.lecturaLargo(E))} Escenarios por reglas, no precio objetivo.</div>`;
+}
+function decision(c, o) {
+  const { r } = c, cr = criterios(c, o);
+  const filas = cr.map(([t, k, d]) => `<div class="dc-c"><b class="dc-s ${SEM[k][1]}">${SEM[k][0]}</b><div><div>${esc(t)}</div><div class="hint">${esc(d)}</div></div></div>`).join("");
+  const n = (k) => cr.filter((x) => x[1] === k).length;
+  return `<div class="inf dc">
+    <div class="inf-print">Decisión · ${esc(r.nombre || r.sym)} (${esc(r.sym)}) · ${new Date().toISOString().slice(0, 10)} · Screener de Borja. Reglas fijas, no recomendaciones.</div>
+    <div class="inf-verd dc-v"><span class="ui-pill ${PILLV[o.VD.label]}" data-tip="${esc(`Lectura por reglas: ${o.VD.why.join(" · ") || "sin señales fuertes"}`)}">${o.VD.label}</span>
+      <div><div class="inf-verd-t">${esc(informeFrase(c, o.X))}</div><div class="hint">${n("bien")} bien · ${n("ojo") + n("mal")} a vigilar · ${n("sd")} sin dato · <span class="ui-pill nu" data-tip="La fase 3 examinó 8 señales fundamentales con 10 años de datos de EE. UU.: ninguna aprobó. Solo el riesgo de caída a 3 meses de Euro Stoxx 50, IBEX 35 y FTSE MIB está validado.">Validado: solo el riesgo a 3 m de su bolsa (si aplica)</span></div></div>
+      <button class="icon-btn" data-infpdf="${esc(r.sym)}" title="Abre el diálogo de impresión: elige «Guardar como PDF»">Descargar PDF</button></div>
+    <div class="dc-g"><div class="dc-l">
+      ${box("Lista de comprobación", `<div class="dc-cs">${filas}</div>`, "8 criterios · reglas fijas")}
+      ${box("Precio frente a escenarios a 5 años", escenBar(o.E, r), "valor por acción según sus cuentas")}
+      <div class="inf-2"><section class="fbox"><header><h2>3 fortalezas</h2></header><ul class="inf-ul">${o.favor.slice(0, 3).map(o.li).join("") || '<li class="hint">Sin argumentos con datos suficientes.</li>'}</ul></section>
+        <section class="fbox"><header><h2>3 riesgos</h2></header><ul class="inf-ul">${o.contra.slice(0, 3).map(o.li).join("") || '<li class="hint">Sin riesgos destacados con datos.</li>'}</ul></section></div>
+    </div><div class="dc-r">
+      ${box("Qué invalidaría la tesis", `<ul class="inf-ul">${o.inv.map((x) => `<li>${x}</li>`).join("")}</ul>`)}
+      ${box("Catalizadores", `<div id="fcat"><div class="skel" style="height:140px"></div></div>`, "resultados, directivos, noticias")}
+      ${box("Tu decisión", `<div class="f-ev">${myResearch(c)}</div><button class="link-btn" data-fsec="evidencia">Horizontes, métodos y fuentes en Evidencia →</button>`, "diario")}
+    </div></div></div>`;
+}
 /* Ra4 · contexto del Radar y de la Red en el Informe (no cambia ninguna cifra) */
 function exLinea(ex, nombre) {
   if (!ex || ex.media == null) return `<li class="hint">${nombre}: examen sin datos suficientes.</li>`;
@@ -869,12 +932,15 @@ function apuestaBox(c, E, rows) {
 /* PDF: el Informe se imprime con todos los desplegables abiertos; el diálogo del navegador permite «Guardar como PDF» */
 function informePDF(sym) {
   const v = document.getElementById("view"); if (!v) return;
+  /* el PDF de la pestaña Decisión lleva también la Evidencia (horizontes, métodos, riesgo completo) */
+  let extra = null;
+  if (v.querySelector(".dc")) { try { extra = document.createElement("div"); extra.className = "pdf-extra"; extra.innerHTML = `<h2 class="sec">Evidencia</h2>${secInforme(ctx(sym), "evidencia")}`; v.querySelector(".fp-body")?.appendChild(extra); } catch (e) { extra = null; } }
   const closed = [...v.querySelectorAll("details:not([open])")];
   closed.forEach((d) => (d.open = true));
   const t0 = document.title;
   document.title = `Informe ${sym} · ${new Date().toISOString().slice(0, 10)}`;
   document.body.classList.add("print-inf");
-  const done = () => { closed.forEach((d) => (d.open = false)); document.title = t0; document.body.classList.remove("print-inf"); window.removeEventListener("afterprint", done); };
+  const done = () => { extra?.remove(); closed.forEach((d) => (d.open = false)); document.title = t0; document.body.classList.remove("print-inf"); window.removeEventListener("afterprint", done); };
   window.addEventListener("afterprint", done);
   setTimeout(() => { window.print(); setTimeout(() => document.body.classList.contains("print-inf") && !matchMedia("print").matches && done(), 1500); }, 60);
 }
@@ -920,17 +986,19 @@ function render(F) {
   const c = ctx(F.sym);
   if (!c) return `<div class="fp"><div class="soon-box"><h3>${esc(F.sym)}: valor no encontrado</h3>${esc(F.sym)} no está en el universo del screener (${k.E.uni.filas.length} valores). Busca otro ticker con el buscador de arriba.</div></div>`;
   if (!c.d) return `<div class="fp">${head(c)}<div class="skel" style="height:110px;margin-top:12px"></div><div class="skel" style="height:260px;margin-top:12px"></div></div>`;
-  const body = { informe: secInforme, grafico: () => `<div id="fchart" class="fchart"></div>`, cuentas: secCuentas, movimientos: secMovimientos,
-    comparables: secComparables, invest: secInvest }[F.tab] || secInforme;
+  const body = { informe: (x) => secInforme(x, "decision"), evidencia: (x) => secInforme(x, "evidencia"), grafico: () => `<div id="fchart" class="fchart"></div>`, cuentas: secCuentas, movimientos: secMovimientos,
+    comparables: secComparables, invest: secInvest }[F.tab] || ((x) => secInforme(x, "decision"));
   let html;
   try { html = body(c); } catch (e) { console.error(e); html = `<div class="err-box">No se pudo dibujar este apartado: ${esc(e.message)}</div>`; }
-  return `<div class="fp" data-sec="${esc(F.tab)}">${head(c)}<div class="fp-body">${html}</div></div>`;
+  const FUND = window.SCRFund || [];
+  const sub = FUND.some((x) => x[0] === F.tab) ? `<nav class="chips fp-sub" aria-label="Fundamentos">${FUND.map(([k, t]) => `<button class="chip${F.tab === k ? " on" : ""}" data-fsec="${k}" aria-current="${F.tab === k ? "page" : "false"}">${t}</button>`).join("")}</nav>` : "";
+  return `<div class="fp" data-sec="${esc(F.tab)}">${head(c)}${sub}<div class="fp-body">${html}</div></div>`;
 }
 function after(F) {
   const c = ctx(F.sym); if (!c || !c.d) return;
   if (F.tab === "grafico") K().mountChart(F.sym);
   if (F.tab === "movimientos") K().mountNews(F.sym);
-  if (F.tab === "informe" || !F.tab) mountCatal(F.sym);
+  if (F.tab === "informe" || F.tab === "evidencia" || !F.tab) mountCatal(F.sym);
   if (F.tab === "cuentas" && window.SCRTesis) { const el = document.getElementById("ftesis"); if (el) window.SCRTesis.mount(el, c.r, c.d, { uni: K().E.uni.filas, fact: K().E.sc?.factores?.[F.sym] }); }
 }
 function title(sym) { return row(sym)?.nombre || sym; }

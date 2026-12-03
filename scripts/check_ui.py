@@ -128,8 +128,8 @@ def fase2(pg, base):
     pg.goto(base + "#/empresa/MSFT")
     pg.wait_for_function("window.SCRFichaSym && window.SCRFichaSym() === 'MSFT'", timeout=60000)
     pg.wait_for_timeout(2500)
-    pg.click("#side [data-fsec=cuentas]")
-    pg.wait_for_timeout(1500)
+    pg.goto(base + "#/empresa/MSFT/cuentas")
+    pg.wait_for_timeout(2500)
     check("ficha: «por qué esta nota»", pg.locator("#view .sc-why .why-row").count() >= 4)
     check("ficha: percentiles en su sector", "Percentiles en su sector" in pg.text_content("#view"))
     pg.goto(base + "#/screener")
@@ -148,9 +148,9 @@ def tanda2(pg, base):
     """Fase 2 (2.ª tanda): «Hoy», directivos, fechas del smart money y factores académicos."""
     pg.goto(base + "#/hoy")
     pg.wait_for_timeout(4000)
-    pg.evaluate("document.querySelector('.hoy-more').open = true")
+    pg.evaluate("document.querySelectorAll('.hoy-more').forEach(d => d.open = true)")
     t = pg.text_content("#view")
-    check("«Hoy»: secciones", all(x in t for x in ("Qué ha cambiado", "Avisos", "Tus valores", "Lectura del día", "Próximos resultados", "Smart money", "Tu Diario", "Pulso del mercado", "Copia de seguridad")))
+    check("«Hoy»: secciones", all(x in t for x in ("Qué ha cambiado", "Tus avisos", "Empresas a investigar", "Tus valores", "Lectura del día", "Próximos resultados", "Smart money", "Tu Diario", "Pulso del mercado", "Copia de seguridad")))
     check("«Hoy»: estado de los datos", "validación" in t or "no pasaron" in t, t.split("\n")[0][:80])
     with pg.expect_download(timeout=10000) as dl:
         pg.click("[data-bk=down]")
@@ -188,7 +188,8 @@ def fase5(pg, base):
     check("tema oscuro por defecto", pg.evaluate("getComputedStyle(document.body).backgroundColor") == "rgb(13, 15, 18)")
 
 
-FSECS = ["informe", "grafico", "cuentas", "movimientos", "comparables", "invest"]
+FSECS = ["informe", "fundamentos", "evidencia"]
+FTABS = ["informe", "grafico", "cuentas", "movimientos", "comparables", "evidencia"]
 
 
 def fase6(pg, base):
@@ -200,7 +201,7 @@ def fase6(pg, base):
         pg.wait_for_timeout(1500)
         side = [b.get_attribute("data-fsec") for b in pg.locator("#side button").all()]
         crumbs = pg.text_content("#crumbs")
-        check(f"{sym}: barra lateral con los 6 apartados", side == FSECS, " · ".join(x or "?" for x in side))
+        check(f"{sym}: barra lateral con las 3 pestañas (Decisión · Fundamentos · Evidencia)", side == FSECS, " · ".join(x or "?" for x in side))
         check(f"{sym}: migas Screener / Empresas / empresa y área Screener", "Empresas" in crumbs and pg.get_attribute("#nav .on", "data-area") == "screener", crumbs.strip()[:80])
         srcs = [x.text_content() for x in pg.locator("#view .fs > h3 > span").all()]
         check(f"{sym}: bloques con fuente y fecha", sum(any(m in t for m in ("SEC", "Yahoo")) for t in srcs) >= 2 and pg.locator("#view .fsrc").count() >= 1, " · ".join(srcs[:3]))
@@ -212,12 +213,16 @@ def fase6(pg, base):
             sec = "Último 10-Q presentado" in pg.text_content("#status") or "Último 10-K presentado" in pg.text_content("#status")
             check("AAPL: trimestres SEC en la ficha", sec, pg.text_content("#status").strip()[:80] if sec else "sin trimestres SEC aún (llegan con la caché v3)")
         bad = []
-        for k in FSECS:
-            pg.click(f"#side [data-fsec={k}]")
-            pg.wait_for_timeout(1200)
+        for k in FTABS:
+            pg.goto(base + f"#/empresa/{sym}/{k}")
+            pg.wait_for_timeout(1500)
             if pg.evaluate("window.SCR.S.ficha && window.SCR.S.ficha.tab") != k or "No se pudo dibujar" in pg.text_content("#view"):
                 bad.append(k)
-        check(f"{sym}: los 6 apartados abren sin error", not bad, ", ".join(bad))
+        pg.click("#side [data-fsec=fundamentos]")
+        pg.wait_for_timeout(1200)
+        if pg.evaluate("window.SCR.S.ficha && window.SCR.S.ficha.tab") != "cuentas" or pg.locator("#view .fp-sub .chip").count() != 4:
+            bad.append("fundamentos (sub-apartados)")
+        check(f"{sym}: las pestañas y sub-apartados abren sin error", not bad, ", ".join(bad))
     pg.goto(base + "#/empresa/AAPL/tesis")
     pg.wait_for_timeout(1500)
     check("enlace antiguo #/empresa/X/tesis → Cuentas y valoración", pg.evaluate("window.SCR.S.ficha && window.SCR.S.ficha.tab") == "cuentas")
@@ -404,7 +409,7 @@ def riesgo(pg, base):
         pg.wait_for_timeout(400)
     pg.goto(base + "#/hoy")
     pg.wait_for_timeout(2500)
-    check("«Hoy»: franja de riesgo con las bolsas seguidas", pg.locator(".rsk-strip").count() == 1 and pg.locator(".rsk-strip .rsk-sm").count() >= 1)
+    check("«Hoy»: franja de riesgo solo con las bolsas validadas (fase 4)", pg.locator(".hoy-riesgo").count() == 1 and pg.locator(".hoy-riesgo .hr-c").count() >= 1 and "Validado" in (pg.text_content(".hoy-riesgo") or ""))
     pg.set_viewport_size({"width": 390, "height": 844})
     pg.goto(base + "#/riesgo")
     pg.wait_for_timeout(2000)
@@ -520,7 +525,7 @@ def ra4(pg, base):
     t = pg.text_content("#view") or ""
     check("Ra4: examen en la Red", "siguen con retraso" in t and ("Sin ventaja demostrada" in t or "Supera el criterio" in t))
     sym = pg.evaluate("fetch('data/red.json').then(r => r.json()).then(d => { for (const g of d.gigantes) if (g.proveedores.length) return g.proveedores[0].sym; return 'AAPL'; })")
-    pg.goto(base + "#/empresa/" + sym)
+    pg.goto(base + "#/empresa/" + sym + "/evidencia")
     pg.wait_for_selector("#view .inf", timeout=60000)
     pg.wait_for_timeout(3500)
     t = pg.text_content("#view") or ""
@@ -574,6 +579,8 @@ def r4(pg, base):
     """R4: top 10 por plazo en la portada, con su regla, su evidencia y su seguimiento."""
     pg.set_viewport_size({"width": 1440, "height": 900})
     pg.goto(base + "#/hoy")
+    pg.wait_for_selector("#view .hoy-more", timeout=60000)
+    pg.evaluate("document.querySelectorAll('.hoy-more').forEach(d => d.open = true)")
     pg.wait_for_selector("#view .t10", timeout=60000)
     pg.wait_for_timeout(1500)
     t = pg.text_content("#view .t10") or ""
@@ -602,7 +609,7 @@ def r3(pg, base):
     check("R3: hay un valor de la cesta de defensa en el universo", bool(defensa), str(defensa))
     banco = pg.evaluate("window.SCR && fetch('data/universe.json').then(r => r.json()).then(u => (u.filas.find(x => /bank/i.test(x.industria || '')) || {}).sym || null)")
     for sym in [x for x in ("AAPL", banco, defensa) if x]:
-        pg.goto(base + "#/empresa/" + sym)
+        pg.goto(base + "#/empresa/" + sym + "/evidencia")
         pg.wait_for_selector("#view .inf", timeout=60000)
         pg.wait_for_timeout(4000)
         t = pg.text_content("#view") or ""
@@ -640,15 +647,22 @@ def r2(pg, base):
     uni = pg.evaluate("fetch('data/universe.json').then(r => r.json()).then(u => u.filas.slice(0, 2).map(x => x.sym))")
     for sym in ["AAPL", "SAN.MC"] + uni[:1]:
         pg.goto(base + "#/empresa/" + sym)
+        pg.wait_for_selector("#view .dc", timeout=60000)
+        pg.wait_for_timeout(3500)
+        t = pg.text_content("#view") or ""
+        need = ("Lista de comprobación", "Precio frente a escenarios", "3 fortalezas", "3 riesgos", "Qué invalidaría la tesis", "Catalizadores", "Tu decisión")
+        check(f"Fase 4 {sym}: pestaña Decisión completa (portada)", all(x in t for x in need) and pg.locator("#view .dc-c").count() == 8 and pg.evaluate("window.SCR.S.ficha.tab") == "informe", ", ".join(x for x in need if x not in t))
+        check(f"Fase 4 {sym}: Decisión sin probabilidad a 12 meses", "Medio · 12 meses" not in t)
+        pg.goto(base + "#/empresa/" + sym + "/evidencia")
         pg.wait_for_selector("#view .inf", timeout=60000)
         pg.wait_for_timeout(3500)
         t = pg.text_content("#view") or ""
-        need = ("Corto · 3 meses", "Medio · 12 meses", "Largo · 3-5 años", "Tesis a favor", "Tesis en contra", "Riesgo aplicado a la acción", "Catalizadores", "Qué invalidaría la tesis", "Cómo se forma la etiqueta")
-        check(f"R2 {sym}: Informe completo", all(x in t for x in need) and pg.evaluate("window.SCR.S.ficha.tab") == "informe", ", ".join(x for x in need if x not in t))
+        need = ("Corto · 3 meses", "Medio · 12 meses", "Largo · 3-5 años", "Tesis a favor", "Tesis en contra", "Riesgo aplicado a la acción", "Catalizadores", "Qué invalidaría la tesis", "Cómo se forma la etiqueta", "Tu investigación")
+        check(f"R2 {sym}: Evidencia completa", all(x in t for x in need) and pg.evaluate("window.SCR.S.ficha.tab") == "evidencia", ", ".join(x for x in need if x not in t))
         v = pg.text_content("#view .inf-verd .ui-pill") or ""
         check(f"R2 {sym}: etiqueta por reglas", v.strip() in ("Favorable", "Vigilar", "Desfavorable"), v)
         check(f"R2 {sym}: catalizadores cargados", pg.locator("#fcat .skel").count() == 0)
-    for old, new in (("resumen", "informe"), ("riesgo", "informe"), ("fund", "cuentas"), ("smartm", "movimientos"), ("resultados", "movimientos")):
+    for old, new in (("resumen", "informe"), ("riesgo", "evidencia"), ("invest", "evidencia"), ("fund", "cuentas"), ("smartm", "movimientos"), ("resultados", "movimientos")):
         pg.goto(base + f"#/empresa/AAPL/{old}")
         pg.wait_for_timeout(1500)
         if pg.evaluate("window.SCR.S.ficha && window.SCR.S.ficha.tab") != new:
@@ -660,14 +674,33 @@ def r2(pg, base):
     pg.set_viewport_size({"width": 1366, "height": 900})
 
 
+def fase4(pg, base):
+    """Fase 4: «Empresas a investigar» con plantillas y motivo; el Top 10 queda plegado."""
+    pg.set_viewport_size({"width": 1440, "height": 900})
+    pg.goto(base + "#/hoy")
+    pg.wait_for_selector("#view [data-hoyidea]", timeout=60000)
+    n0 = pg.locator("#view [data-hoyidea]").count()
+    check("Fase 4: plantillas en Hoy", n0 >= 4, str(n0))
+    pg.locator("#view [data-hoyidea]").nth(1).click()
+    pg.wait_for_timeout(800)
+    on = pg.get_attribute("#view [data-hoyidea].on", "data-hoyidea")
+    check("Fase 4: cambiar de plantilla", on == pg.locator("#view [data-hoyidea]").nth(1).get_attribute("data-hoyidea"), str(on))
+    check("Fase 4: cada empresa con su motivo y etiqueta de filtro", "sin ventaja demostrada" in (pg.text_content("#view") or "") and (pg.locator(".hi-l li").count() == 0 or pg.locator(".hi-l .hi-m").count() == pg.locator(".hi-l li").count()))
+    check("Fase 4: Top 10 plegado (fuera de primer plano)", pg.locator("details.hoy-more .t10").count() == 1 and not pg.locator(".t10").first.is_visible())
+    pg.click("[data-hoyideago]")
+    pg.wait_for_timeout(1500)
+    check("Fase 4: «Ver en el Screener» aplica la plantilla", pg.evaluate("location.hash").startswith("#/screener"))
+    pg.evaluate("localStorage.removeItem('filtros')")
+
+
 def diseno3(pg, base):
     """Diseño A · entrega 3: Screener de una línea, «Hoy» en rejilla, rotación sectorial nueva y atajos."""
     pg.set_viewport_size({"width": 1440, "height": 900})
     pg.goto(base + "#/hoy")
     pg.wait_for_timeout(3000)
     t = pg.text_content("#view") or ""
-    check("«Hoy»: portada de síntesis (qué ha cambiado, avisos, tus valores, lectura del día) y tira de índices",
-          pg.locator(".hy2 .hs").count() == 4 and all(x in t for x in ("Qué ha cambiado", "Avisos", "Tus valores", "Lectura del día")) and pg.locator(".ixs > div").count() >= 1,
+    check("«Hoy» (fase 4): riesgo validado, tus avisos y valores, qué ha cambiado y empresas a investigar",
+          pg.locator(".hoy4 .hs").count() >= 6 and pg.locator(".hoy-riesgo").count() == 1 and all(x in t for x in ("Qué ha cambiado", "Tus avisos", "Tus valores", "Empresas a investigar", "Lectura del día")) and pg.locator(".ixs > div").count() >= 1,
           f"{pg.locator('.ixs > div').count()} índices")
     pg.goto(base + "#/screener")
     pg.wait_for_selector("table.scr tbody tr[data-sym]", timeout=20000)
@@ -705,7 +738,7 @@ def main():
         errs = []
         where = ["inicio"]
         pg.on("pageerror", lambda e: errs.append(f"{where[0]}: {e}"))
-        for fn in (fichas, navegacion, movil, fase2, tanda2, fase5, fase6, fase7, fase9, diseno1, diseno3, ranking, grafico, riesgo, geopolitica, escenarios, r1, r2, r3, r4, radar, contagio, ra4, fuentes):
+        for fn in (fichas, navegacion, movil, fase2, tanda2, fase5, fase6, fase7, fase9, diseno1, diseno3, ranking, grafico, riesgo, geopolitica, escenarios, r1, r2, r3, r4, radar, contagio, ra4, fuentes, fase4):
             try:
                 fn(pg, base)
             except Exception as e:  # noqa: BLE001
