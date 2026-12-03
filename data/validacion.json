@@ -1,5 +1,5 @@
 {
- "generado": "2026-12-03T00:07:40+00:00",
+ "generado": "2026-12-03T01:28:40+00:00",
  "ficheros": {
   "macro.json": {
    "estado": "ok",
@@ -7,7 +7,7 @@
   },
   "universe.json": {
    "estado": "ok",
-   "detalle": "4329 valores · 4309/4320 precios al día"
+   "detalle": "4325 valores · 4305/4315 precios al día"
   },
   "sectors.json": {
    "estado": "ok",
@@ -15,7 +15,7 @@
   },
   "score.json": {
    "estado": "ok",
-   "detalle": "4329 valores puntuados"
+   "detalle": "4325 valores puntuados"
   },
   "score_hist.json": {
    "estado": "ok",
@@ -27,11 +27,11 @@
   },
   "amplitud.json": {
    "estado": "ok",
-   "detalle": "EE. UU.: 49.2 % > SMA50, Europa: 60.5 % > SMA50"
+   "detalle": "EE. UU.: 49.1 % > SMA50, Europa: 57.0 % > SMA50"
   },
   "insiders.json": {
    "estado": "ok",
-   "detalle": "12578 operaciones · 73 días · pendientes 4"
+   "detalle": "12578 operaciones · 73 días · pendientes 5"
   },
   "risk.json": {
    "estado": "ok",
@@ -39,15 +39,15 @@
   },
   "geo.json": {
    "estado": "ok",
-   "detalle": "GPR 119.0 (p78) · 44 países · 2 pistas · 4046 valores"
+   "detalle": "GPR 119.0 (p78) · 44 países · 2 pistas · 4044 valores"
   },
   "stress.json": {
    "estado": "ok",
-   "detalle": "12 escenarios · 11 bolsas · 4110 valores · 11 divisas"
+   "detalle": "12 escenarios · 11 bolsas · 4107 valores · 11 divisas"
   },
   "prob.json": {
    "estado": "ok",
-   "detalle": "12 mercados · 0 validados · 4038 valores"
+   "detalle": "12 mercados · 0 validados · 4036 valores"
   },
   "top10.json": {
    "estado": "ok",
@@ -59,7 +59,7 @@
   },
   "red.json": {
    "estado": "ok",
-   "detalle": "9 enlaces · 673 10-K leídos · pendientes 0"
+   "detalle": "9 enlaces · 671 10-K leídos · pendientes 0"
   },
   "fuentes.json": {
    "estado": "ok",
@@ -75,15 +75,15 @@
   },
   "fund_cache.json": {
    "estado": "ok",
-   "detalle": "4384 entradas"
+   "detalle": "4385 entradas"
   },
   "news_cache.json": {
    "estado": "ok",
-   "detalle": "4307 entradas"
+   "detalle": "4311 entradas"
   },
   "sec_cache.json": {
    "estado": "ok",
-   "detalle": "2954 entradas"
+   "detalle": "2957 entradas"
   },
   "smart_cache.json": {
    "estado": "ok",
