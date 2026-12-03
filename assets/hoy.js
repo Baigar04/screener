@@ -343,38 +343,69 @@ function top10() {
   return `<div class="t10">${corto}${medio}${largo}</div>${v2}<div class="method keep">Listas por reglas fijadas antes de mirar; no son recomendaciones. Capitalización ≥ 2.000 M$, máximo 3 por sector · ${D.n_elegibles} valores elegibles · datos del ${fmtDate(D.generado?.slice(0, 10))}.</div>`;
 }
 
+/* ---------- Fase 4 · Hoy en 4 bloques: riesgo de mercado, tu espacio, qué ha cambiado, empresas a investigar ---------- */
+function riesgoLinea() {
+  const D = window.SCRRisk?.data?.();
+  if (D === undefined) return `<div class="skel" style="height:64px"></div>`;
+  const M = D?.mercados || {};
+  const val = Object.values(M).filter((m) => m.h3?.actual?.validado);
+  const RCL = { Normal: "pos", "Tensión": "warn", Vigilancia: "warn", Alerta: "neg" };
+  const cel = val.map((m) => `<div class="hr-c"><span>${esc(m.nombre)}</span><b class="num">${nf(m.h3.actual.p, 0)} %</b><i class="${RCL[m.h3.actual.regimen] || ""}">${esc(m.h3.actual.regimen)}</i><small>media ${nf(m.h3.actual.base, 0)} %</small></div>`).join("");
+  return `<section class="hoy-riesgo" aria-label="Riesgo de mercado"><div class="hr-v"><div class="hr-t">Riesgo de caída &gt; 10 % a 3 meses <span class="ui-pill ok">Validado</span></div><div class="hr-cs">${cel || '<span class="hint">Ninguna bolsa con modelo validado en esta actualización.</span>'}</div></div>
+    <div class="hr-o">${strip()}<button class="link-btn" data-sub="riesgo">Ver Riesgo →</button></div></section>`;
+}
+function ideas(uni, Q) {
+  const I = Q.ideas?.() || {}, nombres = Object.keys(I);
+  if (!nombres.length) return "";
+  let cur = H.store.get("hoy_idea", nombres[0]);
+  if (!I[cur]) cur = nombres[0];
+  const [f, txt] = I[cur];
+  const rows = uni.filter((r) => Q.pasa(r, f) && r.score != null).sort((a, b) => b.score - a.score);
+  const motivo = (r) => [r.roe != null && f.roe ? `ROE ${nf(r.roe, 0)} %` : "", r.per != null && (f.per || f.per_vs_sector) ? `PER ${nf(r.per, 1)}${r.per_vs_sector != null ? ` (${sgn(r.per_vs_sector, 0)} % vs sector)` : ""}` : "",
+    r.deuda_neta_ebitda != null && f.deuda ? (r.deuda_neta_ebitda < 0 ? "caja neta" : `deuda ${nf(r.deuda_neta_ebitda, 1)}× EBITDA`) : "", r.crec_ventas != null && f.crec_ventas ? `ventas ${sgn(r.crec_ventas, 0)} %` : "", r.margen_op != null && f.margen_op ? `margen op. ${nf(r.margen_op, 0)} %` : "",
+    r.div != null && f.div ? `dividendo ${nf(r.div, 1)} %` : ""].filter(Boolean).join(" · ");
+  const chips = nombres.map((n) => `<button class="chip${n === cur ? " on" : ""}" data-hoyidea="${esc(n)}">${esc(n)}</button>`).join("");
+  const lst = rows.slice(0, 8).map((r) => `<li><button class="link-btn" data-sym="${esc(r.sym)}"><b>${esc(r.sym)}</b></button> <span class="hint">${esc((r.nombre || "").slice(0, 28))} · ${esc(r.sector || "")}</span><div class="hi-m">${motivo(r)} · nota ${r.score}</div></li>`).join("");
+  return `<div class="chips hi-ch">${chips}</div><div class="hint hi-r">${esc(txt)} Ordenadas por nota. <span class="ui-pill nu">Filtro · sin ventaja demostrada</span></div>
+    ${lst ? `<ul class="hi-l">${lst}</ul>` : '<div class="hint">Ninguna empresa cumple hoy esta plantilla.</div>'}
+    <button class="link-btn" data-hoyideago="${esc(cur)}">Ver las ${rows.length} en el Screener →</button>`;
+}
 function render() {
   ensure();
   window.SCREnsureUni?.();
   window.SCRRisk?.ensure?.();
   window.SCRGeo?.ensure?.();
   window.SCRStress?.ensure?.();
-  window.SCRProb?.ensure?.();
   if (!window.SCRSmart?.data?.()) window.SCRSmart?.ensure?.();
   const uni = window.SCRUni?.() || [], Q = window.SCREq, ok = uni.length && Q;
   const wait = `<div class="skel" style="height:120px"></div>`;
   const fecha = new Date().toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  const nW = ok ? Q.watch().length : 0;
   return `<div class="pg-head"><h1>Hoy</h1><div class="pg-sub">${fecha.charAt(0).toUpperCase() + fecha.slice(1)} · ${dataStatus().replace(/<\/?div[^>]*>/g, "")}</div></div>
-    ${window.SCRRisk?.strip?.() || ""}
-    ${strip()}
-    ${sec("Top 10 por plazo", "tres listas con reglas fijas, su evidencia y su seguimiento", top10())}
-    <div class="hgrid hy2">
-      ${sec("Qué ha cambiado", "riesgo · notas · smart money", ok ? cambios(uni, Q) : wait)}
-      ${sec("Avisos", "señales que cruzan su umbral", ok ? avisos(uni, Q) : wait)}
-      ${sec("Tus valores", ok ? `${Q.watch().length} en tu Watchlist · contexto resumido; el detalle, en su ficha` : "", ok ? valores(uni, Q) : wait)}
-      ${sec("Lectura del día", "conjunta · tus bolsas", lecturaDia())}
+    ${riesgoLinea()}
+    <div class="hoy4">
+      <div class="hoy4-a">
+        ${sec("Tus avisos", "señales que cruzan su umbral en tus valores y el mercado", ok ? avisos(uni, Q) : wait)}
+        ${sec("Tus valores", ok ? `${nW} en tu Watchlist · <button class="link-btn" data-sub="escenarios">¿qué pasaría en una crisis? →</button>` : "", ok ? valores(uni, Q) : wait)}
+        ${sec("Empresas a investigar", "plantillas con reglas fijas y el motivo de cada una", ok ? ideas(uni, Q) : wait)}
+      </div>
+      <div class="hoy4-b">
+        ${sec("Qué ha cambiado", "riesgo · notas · smart money", ok ? cambios(uni, Q) : wait)}
+        ${sec("Próximos resultados", "tu Watchlist y top 50 por nota", ok ? earn(uni, Q) : wait)}
+        ${sec("Tu Diario", "decisiones abiertas", diaryRows())}
+        <details class="hoy-more"><summary>Lectura del día</summary>${lecturaDia()}</details>
+      </div>
     </div>
-    <div class="hgrid">
-      ${sec("Próximos resultados", "tu Watchlist y top 50 por nota", ok ? earn(uni, Q) : wait)}
+    <details class="hoy-more"><summary>Más: Top 10 por plazo (sin ventaja demostrada), smart money, pulso del mercado, directivos y copia de seguridad</summary>
+      ${sec("Top 10 por plazo", "tres listas con reglas fijas, su evidencia y su seguimiento · ninguna ha superado su examen", top10())}
       ${sec(`Smart money ${H.evid("h")}`, `<button class="link-btn" data-goranking="1">ver ranking</button>`, smartRows())}
-      ${sec("Tu Diario", "decisiones abiertas", diaryRows())}
-    </div>
-    <details class="hoy-more"><summary>Más: pulso del mercado, directivos, superinversores y copia de seguridad</summary>
       <div class="hoy-grid"><div class="box"><b>Pulso del mercado</b>${pulse()}</div><div class="box"><b>Compras de directivos</b>${insiders()}</div><div class="box"><b>Smart money reciente</b>${smart()}</div>${backupBox()}</div></details>`;
 }
 
 function onClick(t) {
   if (t.closest("[data-goranking]")) { window.SCRSmart?.setTab?.("ranking"); location.hash = "#/smart"; return true; }
+  const hi = t.closest("[data-hoyidea]"); if (hi) { H.store.set("hoy_idea", hi.dataset.hoyidea); H.render(); return true; }
+  const hg = t.closest("[data-hoyideago]"); if (hg) { window.SCREq?.irIdea?.(hg.dataset.hoyideago); return true; }
   let b;
   if ((b = t.closest("[data-bk]"))) {
     const k = b.dataset.bk;

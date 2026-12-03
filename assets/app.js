@@ -32,13 +32,14 @@ const AREAS = [
   ["investigacion", "Investigación", ["diario", "laboratorio", "fuentes"]],
 ];
 const areaOf = (v) => AREAS.find((a) => a[2].includes(v)) || AREAS[0];
-/* Ficha de empresa (página propia, Fase 6): 9 apartados en la barra lateral */
-/* R2 (28-nov-2026): 6 apartados; el Informe es la portada */
-const FSECS = [["informe", "Informe"], ["grafico", "Gráfico"], ["cuentas", "Cuentas y valoración"], ["movimientos", "Resultados y movimientos"], ["comparables", "Comparables"], ["invest", "Investigación"]];
+/* Ficha de empresa. Fase 4 (dic-2026): tres pestañas — Decisión (portada), Fundamentos (4 sub-apartados) y Evidencia */
+const FSECS = [["informe", "Decisión"], ["fundamentos", "Fundamentos"], ["evidencia", "Evidencia"]];
+const FUND = [["grafico", "Gráfico"], ["cuentas", "Cuentas y valoración"], ["movimientos", "Resultados y movimientos"], ["comparables", "Comparables"]];
 /* enlaces antiguos de pestañas → apartado nuevo */
-const FSEC_OLD = { resumen: "informe", riesgo: "informe", fund: "cuentas", valoracion: "cuentas", factores: "cuentas", tesis: "cuentas", resultados: "movimientos",
-  noticias: "movimientos", smartm: "movimientos", pers: "movimientos", comparar: "comparables" };
-const fsec = (t) => (FSECS.some((x) => x[0] === t) ? t : FSEC_OLD[t] || "informe");
+const FSEC_OLD = { resumen: "informe", riesgo: "evidencia", fund: "cuentas", valoracion: "cuentas", factores: "cuentas", tesis: "cuentas", resultados: "movimientos",
+  noticias: "movimientos", smartm: "movimientos", pers: "movimientos", comparar: "comparables", invest: "evidencia", fundamentos: "cuentas" };
+const fsec = (t) => (t === "informe" || t === "evidencia" || FUND.some((x) => x[0] === t) ? t : FSEC_OLD[t] || "informe");
+const ftop = (t) => (FUND.some((x) => x[0] === t) ? "fundamentos" : t);
 /* 2 modos en lugar de 4 niveles: los dos muestran todos los datos; «Explicado» añade las explicaciones */
 const MODES = [["c", "Compacto", "Todos los datos, sin textos de ayuda"], ["x", "Explicado", "Todos los datos con explicaciones de cada bloque"]];
 const REGIONS = [["US", "EE. UU."], ["EZ", "Zona euro"], ["GL", "Global"]];
@@ -178,6 +179,8 @@ ICONS.investigacion = "M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h4";
 ICONS.radar = "M12 12l7-7M12 3a9 9 0 1 0 9 9M12 7a5 5 0 1 0 5 5M12 11a1 1 0 1 0 1 1";
 ICONS.contagio = "M12 12m-3 0a3 3 0 1 0 6 0a3 3 0 1 0-6 0M5 5l4.5 4.5M19 5l-4.5 4.5M5 19l4.5-4.5M19 19l-4.5-4.5";
 ICONS.fuentes = "M4 5h7v14H4zM13 5h7v14h-7zM6 9h3M6 12h3M15 9h3M15 12h3";
+ICONS.fundamentos = "M4 20V10M10 20V4M16 20v-7M22 20H2";
+ICONS.evidencia = "M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9";
 ICONS.informe = "M6 3h12v18H6zM9 7h6M9 11h6M9 15h4";
 ICONS.diario = "M6 3h10l3 3v15H6zM9 8h7M9 12h7M9 16h4";
 Object.assign(ICONS, { resumen: "M4 6h16M4 12h16M4 18h10", grafico: "M3 3v18h18M7 15l4-4 3 3 5-6", fund: "M5 21V10M10 21V4M15 21v-7M20 21v-11",
@@ -199,7 +202,7 @@ function renderTop() {
   $("#nav").innerHTML = AREAS.map(([k, n, ss]) => `<button data-area="${k}" class="${cur === k ? "on" : ""}" title="${n}: ${ss.map((s) => NAV.find((x) => x[0] === s)[1]).join(", ")}" aria-current="${cur === k ? "page" : "false"}">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[k]}"/></svg><span class="lbl">${n}</span></button>`).join("");
   /* barra lateral: las secciones del área (en móvil, fila deslizable); en una ficha, sus 9 apartados */
-  if (F) $("#side").innerHTML = FSECS.map(([k, t]) => `<button data-fsec="${k}" class="${F.tab === k ? "on" : ""}" aria-current="${F.tab === k ? "page" : "false"}">
+  if (F) $("#side").innerHTML = FSECS.map(([k, t]) => `<button data-fsec="${k}" class="${ftop(F.tab) === k ? "on" : ""}" aria-current="${ftop(F.tab) === k ? "page" : "false"}">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[k]}"/></svg><span>${t}</span></button>`).join("");
   else $("#side").innerHTML = secs.map((k) => `<button data-sub="${k}" class="${S.view === k ? "on" : ""}" aria-current="${S.view === k ? "page" : "false"}">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[k]}"/></svg><span>${NAV.find((x) => x[0] === k)[1]}</span></button>`).join("");
@@ -537,6 +540,7 @@ function route() {
   if ((r.view && r.view !== S.view) || was) { if (r.view) S.view = r.view; render(); window.scrollTo(0, 0); }
 }
 window.addEventListener("hashchange", route);
+window.SCRFund = FUND;
 window.SCR = { S, esc, nf, sgn, fmtDate, store, evid, dropdown, openDrawer, closeDrawer, render, go, openFicha, seriesDrawer, modules: MODULES, handlers: HANDLERS, after: AFTER };
 { const r0 = parseHash(); if (r0.view) S.view = r0.view; else if (r0.sym) { S.view = "screener"; S.ficha = { sym: r0.sym, tab: r0.tab }; } else setHash("#/" + S.view, true); if (r0.cmp) S.cmp0 = r0.cmp; }
 render();
