@@ -8,13 +8,16 @@ const sg = (v) => (v == null ? "" : `<span class="${v > 0 ? "pos" : v < 0 ? "neg
 function paint() {
   const el = document.getElementById("wsp");
   if (!el || getComputedStyle(el).display === "none") return;
+  const off = store.get("wsp_off", false);
+  document.body.classList.toggle("wsp-off", !!off);
+  if (off) { el.innerHTML = `<button class="wsp-tg" data-wsptg="1" aria-label="Mostrar el panel de Watchlist" title="Mostrar Watchlist">»</button>`; return; }
   const Q = window.SCREq, uni = window.SCRUni?.() || [];
   if (!uni.length) window.SCREnsureUni?.();
   const by = Object.fromEntries(uni.map((r) => [r.sym, r]));
   const cur = H.S.ficha?.sym;
   const watch = Q?.watch?.() || [], cmp = Q?.cmp?.() || [], rec = store.get("recientes", []).filter((s) => !watch.includes(s)), saved = Q?.saved?.() || [];
   const row = (s, right) => `<tr data-sym="${esc(s)}" class="${s === cur ? "on" : ""}"><td class="sym">${esc(s)}</td>${right}</tr>`;
-  let h = `<h4><span>Watchlist</span><span>${watch.length}</span></h4>`;
+  let h = `<h4><span>Watchlist</span><span>${watch.length} <button class="wsp-tg" data-wsptg="1" aria-label="Plegar el panel de Watchlist" title="Plegar">«</button></span></h4>`;
   h += watch.length ? `<table>${watch.map((s) => row(s, `<td class="num">${by[s] ? nf(by[s].precio, 2) : "…"}</td><td class="num">${by[s] ? sg(by[s].r1d) : ""}</td>`)).join("")}</table>`
     : `<div class="wsp-empty">Marca valores con la estrella en el Screener o en su ficha.</div>`;
   if (cmp.length) h += `<h4><span>Comparando</span><span>${cmp.length}</span></h4><table><tr data-sub="comparar"><td class="sym" colspan="3">${cmp.map(esc).join(" · ")}</td></tr></table>`;
@@ -23,6 +26,7 @@ function paint() {
   el.innerHTML = h;
 }
 H.after.push(paint);
+H.handlers.unshift((t) => { if (t.closest("[data-wsptg]")) { store.set("wsp_off", !store.get("wsp_off", false)); paint(); return true; } return false; });
 H.handlers.unshift((t) => { const b = t.closest("[data-wsaved]"); if (b) { window.SCREq?.applySaved(+b.dataset.wsaved); return true; } return false; });
 window.addEventListener("resize", () => { clearTimeout(paint.t); paint.t = setTimeout(paint, 200); });
 paint();

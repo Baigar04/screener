@@ -26,11 +26,13 @@ const NAV = [
 const AREAS = [
   ["hoy", "Hoy", ["hoy"]],
   ["mercado", "Mercado", ["pulso", "sectores", "adelantarse"]],
-  ["contexto", "Contexto", ["riesgo", "geopolitica", "radar", "contagio"]],
+  ["contexto", "Contexto", ["riesgo", "escenarios"]],
   ["screener", "Screener", ["screener", "comparar", "smart"]],
-  ["cartera", "Cartera", ["seguimiento", "carteras", "escenarios"]],
-  ["investigacion", "Investigación", ["diario", "laboratorio", "fuentes"]],
+  ["cartera", "Cartera", ["seguimiento", "carteras"]],
+  ["investigacion", "Investigación", ["diario", "laboratorio", "fuentes", "radar", "contagio", "geopolitica"]],
 ];
+/* fase 5: piezas de contexto sin examen aprobado, agrupadas al final de Investigación */
+const EXPERIMENTAL = ["radar", "contagio", "geopolitica"];
 const areaOf = (v) => AREAS.find((a) => a[2].includes(v)) || AREAS[0];
 /* Ficha de empresa. Fase 4 (dic-2026): tres pestañas — Decisión (portada), Fundamentos (4 sub-apartados) y Evidencia */
 const FSECS = [["informe", "Decisión"], ["fundamentos", "Fundamentos"], ["evidencia", "Evidencia"]];
@@ -204,7 +206,7 @@ function renderTop() {
   /* barra lateral: las secciones del área (en móvil, fila deslizable); en una ficha, sus 9 apartados */
   if (F) $("#side").innerHTML = FSECS.map(([k, t]) => `<button data-fsec="${k}" class="${ftop(F.tab) === k ? "on" : ""}" aria-current="${ftop(F.tab) === k ? "page" : "false"}">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[k]}"/></svg><span>${t}</span></button>`).join("");
-  else $("#side").innerHTML = secs.map((k) => `<button data-sub="${k}" class="${S.view === k ? "on" : ""}" aria-current="${S.view === k ? "page" : "false"}">
+  else $("#side").innerHTML = secs.map((k) => `${EXPERIMENTAL[0] === k ? `<div class="side-sep" title="Contexto sin examen aprobado: no cambia ninguna nota ni lista">Experimental</div>` : ""}<button data-sub="${k}" class="${S.view === k ? "on" : ""}" aria-current="${S.view === k ? "page" : "false"}">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[k]}"/></svg><span>${NAV.find((x) => x[0] === k)[1]}</span></button>`).join("");
   /* migas de pan */
   $("#crumbs").innerHTML = `<button class="crumb-home" data-sub="hoy" aria-label="Inicio"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg></button><span class="c-sep">›</span>
