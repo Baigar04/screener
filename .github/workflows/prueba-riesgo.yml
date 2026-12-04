@@ -102,6 +102,11 @@ jobs:
           mkdir -p data
           python scripts/fetch_fuentes.py
           echo "FUENTESB64:$(gzip -c data/fuentes.json | base64 -w0)"
+      - name: Termómetro como estrategia (fase 6)
+        if: contains(inputs.pasos, 'estrategia')
+        run: |
+          mkdir -p data && curl -fsSL https://baigar04.github.io/screener/data/risk.json -o data/risk.json
+          python scripts/estrategia_termometro.py
       - name: Sonda del universo histórico (fase 2)
         if: contains(inputs.pasos, 'sonda')
         env:
