@@ -1496,3 +1496,15 @@ details.nw-d[open]{background:var(--surface-2);padding:6px 8px;margin:4px -8px}
 .hr-o .ixs>div{border:0;padding:0;background:none;min-width:0}
 .eb{height:84px}.eb-r,.eb-s{top:48px}.eb-m{top:42px}.eb-p{top:38px}
 .dc-v{flex-wrap:wrap}.dc-v>div{flex:1 1 280px;min-width:0}.dc-v .ui-pill{white-space:normal}
+/* ---------- Fase 5 · Screener, navegación y Watchlist plegable ---------- */
+.scr-tpl{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0 4px}
+.scr-tpl>.hint{margin-right:4px}.scr-mis{margin-left:10px}
+.mot{font-size:11.5px;color:var(--muted);margin-top:2px;white-space:normal}
+.side-sep{align-self:center;font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--faint);padding:0 6px 0 14px;border-left:1px solid var(--border);margin-left:6px;white-space:nowrap}
+body.wsp-off .app{grid-template-columns:34px minmax(0,1fr)}
+.wsp-tg{background:none;border:0;color:var(--muted);cursor:pointer;font:inherit;font-size:13px;padding:0 2px;margin-left:6px}
+.wsp-tg:hover{color:var(--text)}
+body.wsp-off .wsp>.wsp-tg{display:block;width:100%;padding:12px 0;margin:0}
+.lab-f3{margin-bottom:16px}.lab-f3 .tbl-wrap{overflow-x:auto}
+.lab-t{width:100%;border-collapse:collapse;font-size:12.5px}.lab-t th{font-weight:500;color:var(--muted);text-align:left;padding:6px 8px;border-bottom:1px solid var(--border);white-space:nowrap}
+.lab-t td{padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}.lab-t td:first-child{white-space:normal;min-width:180px}

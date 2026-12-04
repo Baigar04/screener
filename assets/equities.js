@@ -389,7 +389,11 @@ const IDEAS = {
   "Crecimiento de calidad": [{ crec_ventas: ">10", roe: ">15", margen_op: ">20" }, "Ventas +10 %, ROE > 15 % y margen operativo > 20 %."],
   "Dividendo sostenible": [{ div: ">3", deuda: "<3", roe: ">10" }, "Dividendo > 3 %, deuda < 3× EBITDA y ROE > 10 %."],
 };
+Object.entries(IDEAS).forEach(([n, [f]]) => { TEMPLATES[n] = f; });
+TEMPLATES["Lo que compran los fondos"] = { smart: "buy" };
 const TEMPLATE_TXT = {
+  "Lo que compran los fondos": "Valores que algún superinversor (13F, Dataroma) compró o amplió el último trimestre.",
+  ...Object.fromEntries(Object.entries(IDEAS).map(([n, x]) => [n, x[1]])),
   "Valor": "Baratas frente a su sector y sin exceso de deuda.", "Calidad": "Alta rentabilidad, márgenes amplios y balance sano.",
   "Crecimiento": "Ventas y beneficios creciendo con fuerza.", "Dividendo": "Dividendo superior al 3 % con deuda controlada.",
   "Momentum": "Tendencia alcista confirmada por precio, medias y MACD.", "Rebote técnico": "Sobreventa y valoración por debajo de su sector.",
@@ -491,13 +495,14 @@ function renderScreener() {
   return `<div class="pg-head"><h1>Screener</h1><div class="pg-sub">${nf(base.length, 0)} valores · ${[...E.regions].join(" y ") || "ninguna región"}${wn} · la cobertura en ámbar indica que falta algún factor</div></div>
     <div class="scr-head"><div class="search-in"><svg viewBox="0 0 24 24"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4"/></svg>
       <input id="scrq" type="search" placeholder="Filtrar por ticker o nombre" value="${esc(E.q)}" autocomplete="off" aria-label="Filtrar por ticker o nombre"></div>
-    ${["EE. UU.", "Europa", "Latinoamérica", "Asia"].map((r) => `<button class="chip ${E.regions.has(r) ? "on" : ""}" data-scr="${r}">${r}</button>`).join("")}
+    <button class="chip ${E.regions.size === 4 ? "on" : ""}" data-scr="todas" data-tip="Con todas activas, un clic en una región deja solo esa">Todas</button>${["EE. UU.", "Europa", "Latinoamérica", "Asia"].map((r) => `<button class="chip ${E.regions.has(r) && E.regions.size < 4 ? "on" : ""}" data-scr="${r}">${r}</button>`).join("")}
     <button class="chip ${E.onlyWatch ? "on" : ""}" data-act="watchonly">★ Seguimiento (${E.watch.length})</button>
     <button class="chip mf-btn ${E.mf ? "on" : ""}" data-act="mf">+ Filtros y plantillas${chips.length ? ` (${chips.length})` : ""} ${E.mf ? "▴" : "▾"}</button>
     ${E.sc ? `<button class="chip ${E.showW ? "on" : ""}" data-act="weights">Pesos · ${profileName()}</button><button class="chip ${E.showChg ? "on" : ""}" data-act="changes">Qué ha cambiado</button>` : ""}</div>
     ${E.showW && E.sc ? weightsPanel() : ""}${E.showChg && E.sc ? changesPanel() : ""}
-    <div class="fwrap ${E.mf ? "open" : ""}"><div class="bar"><span class="hint">Plantillas:</span>${E.sc ? `<button class="chip ${E.tmpl === "Top" ? "on" : ""}" data-tmpl="Top" data-tip="Los valores con mejor puntuación según tus pesos">★ Top puntuación</button>` : ""}${Object.keys(TEMPLATES).map((t) => `<button class="chip ${E.tmpl === t ? "on" : ""}" data-tmpl="${t}" data-tip="${esc(TEMPLATE_TXT[t])}">${t}</button>`).join("")}
-</div>
+    <div class="scr-tpl"><span class="hint" data-tip="Filtros con reglas fijas. Ninguna regla ha demostrado batir al mercado (examen de la fase 3).">Plantillas <span class="ui-pill nu">filtro</span></span>${E.sc ? `<button class="chip ${E.tmpl === "Top" ? "on" : ""}" data-tmpl="Top" data-tip="Los valores con mejor puntuación según tus pesos">★ Top puntuación</button>` : ""}${Object.keys(TEMPLATES).map((t) => `<button class="chip ${E.tmpl === t ? "on" : ""}" data-tmpl="${esc(t)}" data-tip="${esc(TEMPLATE_TXT[t] || "")}">${esc(t)}</button>`).join("")}
+    ${E.saved.length ? `<span class="hint scr-mis">Mis filtros</span>${E.saved.slice(-5).map((x, j) => `<button class="chip" data-wsaved="${E.saved.length - Math.min(5, E.saved.length) + j}" data-tip="${esc(x.n)}">${esc(x.n.slice(0, 26))}${x.n.length > 26 ? "…" : ""}</button>`).join("")}` : ""}</div>
+    <div class="fwrap ${E.mf ? "open" : ""}">
     <div class="bar">${fdefs.filter((f) => f[2] <= 1 || E.more || E.f[f[0]]).map(([id, lab]) => H.dropdown("f_" + id, lab + ":", [["", "Cualquiera"], ...filterOptions(id, base)], E.f[id] || "")).join("")}
     ${fdefs.some((f) => f[2] > 1) ? `<button class="chip" data-act="morefilters">${E.more ? "Menos filtros" : `Más filtros (${fdefs.filter((f) => f[2] > 1).length})`}</button>` : ""}
     ${lv >= 1 ? `<button class="chip ${E.showRng ? "on" : ""}" data-act="ranges">Rangos ⇆</button>` : ""}</div>
@@ -516,7 +521,7 @@ function renderScreener() {
       ${cols.map(([k, t]) => `<th data-scrsort="${k}"${tip(k)} class="${E.sort.k === k ? "sorted" : ""}${TXT.has(k) ? " tx" : ""}">${t}${E.sort.k === k ? (E.sort.d < 0 ? " ↓" : " ↑") : ""}</th>`).join("")}</tr></thead>
     <tbody>${rows.length ? rows.slice(0, E.limit).map((r) => `<tr data-sym="${esc(r.sym)}" class="${isC(r.sym) ? "sel" : ""}${E.kf === r.sym ? " kf" : ""}">
       <td class="c-x"><input type="checkbox" data-cmp="${esc(r.sym)}" ${isC(r.sym) ? "checked" : ""} aria-label="Comparar ${esc(r.sym)}"></td>
-      <td class="c-name"><div class="nmw1">${star(r.sym)}<b>${esc(r.sym)}</b> <span class="nm">${esc((r.nombre || "").slice(0, 30))}</span></div></td>
+      <td class="c-name"><div class="nmw1">${star(r.sym)}<b>${esc(r.sym)}</b> <span class="nm">${esc((r.nombre || "").slice(0, 30))}</span></div>${motivo(r)}</td>
       ${cols.map(([k, , , fmt]) => `<td class="${TXT.has(k) ? "tx" : "num"} ${["r1d", "r1m", "r3m", "r6m", "r1a"].includes(k) ? "chg " + cls(r[k]) : ""}">${fmt(r[k], r)}</td>`).join("")}</tr>`).join("")
       : `<tr><td colspan="${cols.length + 2}" class="empty">Ningún valor cumple los filtros. <button class="link-btn" data-act="clear">Limpiar filtros</button></td></tr>`}</tbody></table></div>`}
     ${rows.length > E.limit ? `<div style="text-align:center;margin-top:10px"><button class="icon-btn" data-act="more">Mostrar 50 más (${rows.length - E.limit} restantes)</button></div>` : ""}
@@ -759,7 +764,10 @@ function onClick(t, dd) {
     const s = b.dataset.watch; E.watch = isW(s) ? E.watch.filter((x) => x !== s) : [...E.watch, s]; store.set("seguimiento", E.watch);
     H.render(); return true;
   }
-  if ((b = t.closest("[data-cmp-toggle]"))) { toggleCmp(b.dataset.cmpToggle); H.render(); return true; }
+  if ((b = t.closest("[data-cmp-toggle]"))) {
+    const sym = b.dataset.cmpToggle; toggleCmp(sym);
+    if (b.closest(".fp") && E.cmp.includes(sym) && E.cmp.length >= 2) { H.go("comparar"); return true; }
+    H.render(); return true; }
   if (t.closest("[data-cmp]")) { toggleCmp(t.closest("[data-cmp]").dataset.cmp); H.render(); return true; }
   if (t.closest(".c-x")) return true;
   if ((b = t.closest("[data-cmprm]"))) { toggleCmp(b.dataset.cmprm); if (!document.getElementById("drawer").classList.contains("on")) { H.render(); return true; } if (E.cmp.length >= 2) openCompare(); else H.closeDrawer(); H.render(); return true; }
@@ -793,7 +801,12 @@ function onClick(t, dd) {
     if (E.tmpl === n) { E.tmpl = null; E.f = {}; } else { E.tmpl = n; E.f = { ...TEMPLATES[n] }; }
     E.limit = 50; persist(); H.render(); return true;
   }
-  if ((b = t.closest("[data-scr]"))) { const r = b.dataset.scr; if (E.regions.has(r) && E.regions.size > 1) E.regions.delete(r); else E.regions.add(r); store.set("scr_regiones_v3", [...E.regions]); H.render(); return true; }
+  if ((b = t.closest("[data-scr]"))) {
+    const r = b.dataset.scr, ALL = ["EE. UU.", "Europa", "Latinoamérica", "Asia"];
+    if (r === "todas") E.regions = new Set(ALL);
+    else if (E.regions.size === ALL.length) E.regions = new Set([r]);
+    else if (E.regions.has(r) && E.regions.size > 1) E.regions.delete(r); else E.regions.add(r);
+    store.set("scr_regiones_v3", [...E.regions]); H.render(); return true; }
   if ((b = t.closest("[data-scrsort]"))) {
     const k = b.dataset.scrsort; E.sort = E.sort.k === k ? { k, d: -E.sort.d } : { k, d: ["nombre", "sector", "industria", "pais"].includes(k) ? 1 : -1 };
     store.set("scr_orden", E.sort); H.render(); return true;
@@ -865,9 +878,19 @@ H.closeDrawer = () => { document.getElementById("drawer").classList.remove("full
 document.addEventListener("click", (e) => { if (e.target.closest("#drawerClose") || e.target.id === "overlay") document.getElementById("drawer").classList.remove("full"); }, true);
 
 window.SCRUni = () => (E.uni ? E.uni.filas : []);
+const MOT_FMT = { per: (v) => `PER ${nf(v, 1)}`, per_vs_sector: (v) => `PER ${v > 0 ? "+" : "−"}${nf(Math.abs(v), 0)} % vs sector`, ev_ebitda: (v) => `EV/EBITDA ${nf(v, 1)}`, div: (v) => `div. ${nf(v, 1)} %`,
+  roe: (v) => `ROE ${nf(v, 0)} %`, margen_op: (v) => `margen op. ${nf(v, 0)} %`, crec_ventas: (v) => `ventas ${v > 0 ? "+" : "−"}${nf(Math.abs(v), 0)} %`, crec_bpa: (v) => `BPA ${v > 0 ? "+" : "−"}${nf(Math.abs(v), 0)} %`,
+  deuda: (v) => (v < 0 ? "caja neta" : `deuda ${nf(v, 1)}× EBITDA`), r3m: (v) => `3 m ${v > 0 ? "+" : "−"}${nf(Math.abs(v), 0)} %`, vol3m: (v) => `vol. ${nf(v, 0)} %`, rsi: (v) => `RSI ${nf(v, 0)}` };
+/* fase 5: por qué aparece cada empresa (valores de los filtros activos) */
+function motivo(r) {
+  const ks = Object.keys(E.f).filter((k) => E.f[k] && FILTER_KEY[k] && MOT_FMT[k]);
+  if (!ks.length) return "";
+  const t = ks.map((k) => (r[FILTER_KEY[k]] != null ? MOT_FMT[k](r[FILTER_KEY[k]]) : "")).filter(Boolean).join(" · ");
+  return t ? `<div class="mot">${esc(t)}</div>` : "";
+}
 function pasaF(r, f) { return Object.entries(f).every(([id, v]) => { const d = FILTERS.find((x) => x[0] === id); return !d || !v || d[4](r, v); }); }
 window.SCREq = { ideas: () => IDEAS, pasa: pasaF,
-  irIdea: (n) => { const x = IDEAS[n]; if (!x) return; E.f = { ...x[0] }; E.rng = {}; E.tmpl = null; E.q = ""; persist(); H.go("screener"); },
+  irIdea: (n) => { const x = IDEAS[n]; if (!x) return; E.f = { ...x[0] }; E.rng = {}; E.tmpl = n; E.q = ""; persist(); H.go("screener"); },
   sc: () => E.sc, changeOf: (s) => changeOf(s), watch: () => E.watch, scoreBadge: (v) => scoreBadge(v), cmp: () => E.cmp, saved: () => E.saved,
   applySaved: (i) => { const x = E.saved[i]; if (!x) return; E.f = { ...x.f }; E.rng = { ...(x.r || {}) }; E.tmpl = null; persist(); H.go("screener"); } };
 window.SCRFiltered = () => (E.uni ? filtered() : []);

@@ -59,9 +59,9 @@ def fichas(pg, base):
     check("«adelante» la vuelve a abrir", True)
 
 
-AREAS = {"hoy": "hoy", "pulso": "mercado", "sectores": "mercado", "adelantarse": "mercado", "riesgo": "contexto", "geopolitica": "contexto", "escenarios": "cartera",
-         "screener": "screener", "comparar": "screener", "smart": "screener",
-         "seguimiento": "cartera", "carteras": "cartera", "laboratorio": "investigacion", "diario": "investigacion"}
+AREAS = {"hoy": "hoy", "pulso": "mercado", "sectores": "mercado", "adelantarse": "mercado", "riesgo": "contexto", "escenarios": "contexto",
+         "screener": "screener", "comparar": "screener", "smart": "screener", "seguimiento": "cartera", "carteras": "cartera",
+         "laboratorio": "investigacion", "diario": "investigacion", "fuentes": "investigacion", "radar": "investigacion", "contagio": "investigacion", "geopolitica": "investigacion"}
 
 
 def navegacion(pg, base):
@@ -564,7 +564,7 @@ def radar(pg, base):
     n = pg.locator(".rd-t .rd-row").count()
     check("Radar: tabla de temas", n >= 10, str(n))
     check("Radar: dice que es solo contexto", "no entra en ninguna nota" in t and "ninguna fase es una señal de compra" in t)
-    check("Radar: en el área Contexto", pg.locator('#nav [data-area="contexto"].on').count() == 1)
+    check("Radar: en Investigación › Experimental (fase 5)", pg.locator('#nav [data-area="investigacion"].on').count() == 1 and pg.locator("#side .side-sep").count() == 1)
     pg.locator(".rd-t .rd-row").first.click()
     pg.wait_for_timeout(800)
     check("Radar: detalle del tema con cesta y gráfico", pg.locator(".rd-det").count() == 1 and pg.locator(".rd-det [data-sym]").count() >= 1)
@@ -674,6 +674,55 @@ def r2(pg, base):
     pg.set_viewport_size({"width": 1366, "height": 900})
 
 
+def fase5(pg, base):
+    """Fase 5: plantillas visibles, regiones de un clic, motivo por fila, comparador desde la ficha, crisis desde la cartera, Watchlist plegable y examen en el Laboratorio."""
+    pg.set_viewport_size({"width": 1440, "height": 900})
+    pg.goto(base + "#/screener")
+    pg.wait_for_selector("table.scr tbody tr[data-sym]", timeout=60000)
+    n = pg.locator(".scr-tpl [data-tmpl]").count()
+    check("Fase 5: plantillas visibles sin abrir el panel de filtros", n >= 8 and pg.locator(".scr-tpl").is_visible(), str(n))
+    pg.click('[data-scr="Europa"]')
+    pg.wait_for_timeout(600)
+    reg = pg.evaluate("JSON.parse(localStorage.getItem('scr_regiones_v3') || '[]')")
+    check("Fase 5: un clic deja solo Europa", reg == ["Europa"], str(reg))
+    pg.click('.scr-tpl [data-tmpl="Calidad a precio razonable"]')
+    pg.wait_for_timeout(800)
+    nr, nm = pg.locator("table.scr tbody tr[data-sym]").count(), pg.locator("table.scr tbody .mot").count()
+    check("Fase 5: cada resultado con su motivo", nr == 0 or nm == nr, f"{nm} de {nr}")
+    pg.click('[data-scr="todas"]')
+    pg.click('.scr-tpl [data-tmpl="Calidad a precio razonable"]')
+    pg.wait_for_timeout(500)
+    pg.evaluate("localStorage.setItem('comparar', '[]')")
+    pg.goto(base + "#/empresa/AAPL")
+    pg.wait_for_selector("#view [data-cmp-toggle]", timeout=60000)
+    pg.click("#view [data-cmp-toggle]")
+    pg.goto(base + "#/empresa/MSFT")
+    pg.wait_for_selector("#view [data-cmp-toggle]", timeout=60000)
+    pg.click("#view [data-cmp-toggle]")
+    pg.wait_for_timeout(1500)
+    check("Fase 5: «Comparar» en la ficha abre el comparador con 2 valores", pg.evaluate("location.hash").startswith("#/comparar"), pg.evaluate("location.hash"))
+    syms = pg.evaluate("fetch('data/universe.json').then(r => r.json()).then(u => u.filas.slice(0, 3).map(r => r.sym))")
+    pg.evaluate("(s) => localStorage.setItem('seguimiento', JSON.stringify(s))", syms)
+    pg.goto(base + "#/seguimiento")
+    pg.reload()
+    pg.wait_for_selector("[data-crisis]", timeout=60000)
+    pg.click("[data-crisis]")
+    pg.wait_for_timeout(2000)
+    check("Fase 5: de la Watchlist a «qué pasaría en una crisis»", pg.evaluate("location.hash") == "#/escenarios" and "Peor escenario" in (pg.text_content("#view") or ""))
+    pg.click("#wsp [data-wsptg]")
+    pg.wait_for_timeout(500)
+    w = pg.evaluate("document.getElementById('wsp').getBoundingClientRect().width")
+    pg.click("#wsp [data-wsptg]")
+    pg.wait_for_timeout(500)
+    w2 = pg.evaluate("document.getElementById('wsp').getBoundingClientRect().width")
+    check("Fase 5: Watchlist plegable", w < 60 and w2 > 150, f"{w:.0f} → {w2:.0f} px")
+    pg.goto(base + "#/laboratorio")
+    pg.wait_for_selector("#view .lab-f3 .lab-t", timeout=60000)
+    t = pg.text_content("#view .lab-f3") or ""
+    check("Fase 5: examen de las 8 señales en el Laboratorio", pg.locator(".lab-f3 .lab-t tbody tr").count() == 8 and "Sin ventaja demostrada" in t)
+    pg.evaluate("localStorage.setItem('comparar', '[]')")
+
+
 def fase4(pg, base):
     """Fase 4: «Empresas a investigar» con plantillas y motivo; el Top 10 queda plegado."""
     pg.set_viewport_size({"width": 1440, "height": 900})
@@ -738,7 +787,7 @@ def main():
         errs = []
         where = ["inicio"]
         pg.on("pageerror", lambda e: errs.append(f"{where[0]}: {e}"))
-        for fn in (fichas, navegacion, movil, fase2, tanda2, fase5, fase6, fase7, fase9, diseno1, diseno3, ranking, grafico, riesgo, geopolitica, escenarios, r1, r2, r3, r4, radar, contagio, ra4, fuentes, fase4):
+        for fn in (fichas, navegacion, movil, fase2, tanda2, fase5, fase6, fase7, fase9, diseno1, diseno3, ranking, grafico, riesgo, geopolitica, escenarios, r1, r2, r3, r4, radar, contagio, ra4, fuentes, fase4, fase5):
             try:
                 fn(pg, base)
             except Exception as e:  # noqa: BLE001

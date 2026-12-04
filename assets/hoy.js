@@ -386,7 +386,7 @@ function render() {
     <div class="hoy4">
       <div class="hoy4-a">
         ${sec("Tus avisos", "señales que cruzan su umbral en tus valores y el mercado", ok ? avisos(uni, Q) : wait)}
-        ${sec("Tus valores", ok ? `${nW} en tu Watchlist · <button class="link-btn" data-sub="escenarios">¿qué pasaría en una crisis? →</button>` : "", ok ? valores(uni, Q) : wait)}
+        ${sec("Tus valores", ok ? `${nW} en tu Watchlist · <button class="link-btn" data-crisis="w">¿qué pasaría en una crisis? →</button>` : "", ok ? valores(uni, Q) : wait)}
         ${sec("Empresas a investigar", "plantillas con reglas fijas y el motivo de cada una", ok ? ideas(uni, Q) : wait)}
       </div>
       <div class="hoy4-b">
@@ -404,6 +404,7 @@ function render() {
 
 function onClick(t) {
   if (t.closest("[data-goranking]")) { window.SCRSmart?.setTab?.("ranking"); location.hash = "#/smart"; return true; }
+  const cr = t.closest("[data-crisis]"); if (cr && !t.closest(".cart-page")) { H.store.set("esc_src", cr.dataset.crisis); H.go("escenarios"); return true; }
   const hi = t.closest("[data-hoyidea]"); if (hi) { H.store.set("hoy_idea", hi.dataset.hoyidea); H.render(); return true; }
   const hg = t.closest("[data-hoyideago]"); if (hg) { window.SCREq?.irIdea?.(hg.dataset.hoyideago); return true; }
   let b;
@@ -430,7 +431,7 @@ H.modules.seguimiento = () => {
   const uni = window.SCRUni?.() || [], Q = window.SCREq;
   if (!uni.length || !Q) return `<div class="skel" style="height:240px"></div>`;
   const n = Q.watch().length;
-  return `<h2 class="sec">Seguimiento <span class="hint">${n} ${n === 1 ? "valor" : "valores"} · cambios desde la sesión anterior</span></h2>
+  return `<h2 class="sec">Seguimiento <span class="hint">${n} ${n === 1 ? "valor" : "valores"} · cambios desde la sesión anterior</span>${n >= 2 ? ` <button class="icon-btn" data-crisis="w">¿Qué pasaría en una crisis?</button>` : ""}</h2>
     <div class="box">${watchlist(uni, Q)}</div>
     <div class="method">Añade o quita valores con ★ en el screener o en su ficha. Se guardan en este navegador y entran en la copia de seguridad (Mercado › Hoy).</div>`;
 };

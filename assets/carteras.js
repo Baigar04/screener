@@ -306,7 +306,7 @@ function renderSaved() {
       <h2 class="sec">Notas de la cartera <span class="hint">También aparecen en Investigación › Diario de decisiones, junto a tus decisiones por valor</span></h2>
       ${(p.notas || []).slice().reverse().map((n) => `<div class="note"><span class="hint">${fmtDate(n.f.slice(0, 10))}</span> ${esc(n.t)}</div>`).join("") || '<div class="hint">Sin notas.</div>'}
       <div class="bar" style="margin-top:8px"><input id="cnote" class="txt" placeholder="Por qué compras, vendes o rebalanceas" aria-label="Nueva nota"><button class="icon-btn" data-cnote="${p.id}">Añadir nota</button>
-      <span style="flex:1"></span><button class="icon-btn" data-ccsvp="${p.id}">Exportar CSV</button><button class="icon-btn" data-cdel="${p.id}">Eliminar cartera</button></div></div>`;
+      <span style="flex:1"></span><button class="icon-btn" data-crisis="${p.id}">¿Qué pasaría en una crisis?</button><button class="icon-btn" data-ccsvp="${p.id}">Exportar CSV</button><button class="icon-btn" data-cdel="${p.id}">Eliminar cartera</button></div></div>`;
   }
   if (p && !C.riskSaved[p.id]) savedRisk(p);
   setTimeout(() => C.saved.forEach(async (q) => { const el = document.getElementById("bench_" + q.id); if (el) { const b = await benchRet(q); el.textContent = b == null ? "—" : spct(b, 2); el.className = "num chg " + cls(b); } }), 0);
@@ -358,6 +358,7 @@ function onClick(t, dd) {
     if (p && i && i.value.trim()) { (p.notas = p.notas || []).push({ f: new Date().toISOString(), t: i.value.trim().slice(0, 500) }); store.set("carteras", C.saved); H.render(); }
     return true;
   }
+  if ((b = t.closest("[data-crisis]"))) { store.set("esc_src", b.dataset.crisis); H.go("escenarios"); return true; }
   if ((b = t.closest("[data-cdel]"))) { if (confirm("¿Eliminar esta cartera?")) { C.saved = C.saved.filter((x) => x.id !== b.dataset.cdel); store.set("carteras", C.saved); C.open = null; H.render(); } return true; }
   if ((b = t.closest("[data-ccsvp]"))) { const p = C.saved.find((x) => x.id === b.dataset.ccsvp); const v = valuation(p); csv([["Valor", "Peso objetivo %", "Peso actual %", "Precio inicial", "Precio actual"], ...v.items.map((x) => [x.sym, (x.w * 100).toFixed(2), (x.wcur * 100).toFixed(2), x.p0, x.now])], `${p.nombre}.csv`); return true; }
   if (t.closest("[data-cexport]")) { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(C.saved, null, 1)], { type: "application/json" })); a.download = "mis_carteras.json"; a.click(); return true; }

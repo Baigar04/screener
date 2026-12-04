@@ -56,10 +56,24 @@ const thead = `<thead><tr><th>Factor</th><th>Veredicto</th><th data-tip="Correla
   <th data-tip="Fiabilidad estadística del IC: por encima de 2, es difícil que sea casualidad">t</th><th data-tip="Meses en que el IC fue positivo">Meses IC &gt; 0</th>
   <th data-tip="Rentabilidad anual teórica de comprar el mejor quinto y vender el peor, sin costes">Q5 − Q1 anual</th><th data-tip="Rentabilidad entre volatilidad de esa cartera, anualizada">Sharpe</th><th>Meses</th></tr></thead>`;
 
+/* ---------- Fase 3 · examen de 8 señales fundamentales (resultado fijo; reglas «claude/senales-f3-reglas.md») ---------- */
+let EX3;
+function examenF3() {
+  if (EX3 === undefined) { EX3 = null; fetch("assets/datos/examen_f3.json?v=20261205a").then((r) => r.json()).then((j) => { EX3 = j; if (H.S.view === "laboratorio") H.render(); }).catch(() => {}); }
+  if (!EX3) return `<div class="skel" style="height:160px"></div>`;
+  const S = Object.values(EX3.senales), apr = S.filter((x) => x.aprueba).length;
+  const pc = (x) => `${x > 0 ? "+" : x < 0 ? "−" : ""}${nf(Math.abs(x * 100), 2)} %`;
+  const fil = S.map((x) => `<tr><td>${esc(x.nombre)}</td><td class="num">${pc(x.dif_medio)}</td><td class="num">${pc(x.dif_anual)}</td><td class="num">${nf(x.t_nw, 2)}</td><td class="num">${nf(x.p_holm, 2)}</td>
+    <td class="num">${pc(x.ic90[0])} / ${pc(x.ic90[1])}</td><td class="num">${nf(x.anios_pos * 100, 0)} %</td><td class="num">${pc(x.mitades[0])} / ${pc(x.mitades[1])}</td><td>${x.aprueba ? '<span class="ui-pill ok">Aprueba</span>' : '<span class="ui-pill nu">Sin ventaja demostrada</span>'}</td></tr>`).join("");
+  return `<section class="fbox lab-f3"><header><h2>Examen de 8 señales fundamentales</h2><span class="fbox-r">fase 3 · ${fmtDate(EX3.generado.slice(0, 10))}</span></header>
+    <p class="lead">${apr ? `${apr} de ${S.length} señales aprueban.` : `Ninguna de las ${S.length} señales aprueba.`} Las reglas se fijaron antes de calcular: unas 950 empresas grandes de EE. UU. por fecha, incluidas las que desaparecieron (sin sesgo de supervivencia), datos tal como se presentaron a la SEC, quintil mejor frente a peor dentro de cada sector, compra una semana después, costes del 0,20 % por lado, abril de 2016 a octubre de 2026.</p>
+    <div class="tbl-wrap"><table class="lab-t"><thead><tr><th>Señal</th><th>Por trimestre</th><th>Al año</th><th>t</th><th>p (Holm)</th><th>IC 90 %</th><th>Años +</th><th>2016-20 / 2021-26</th><th></th></tr></thead><tbody>${fil}</tbody></table></div>
+    <div class="hint">Aprueba solo si cumple todo: diferencia media positiva, p corregida por haber probado 8 señales &lt; 0,05, intervalo del 90 % por encima de cero, positiva en al menos el 60 % de los años y del mismo signo en las dos mitades. Compras de directivos: cartera con 2 o más compradores frente al universo, hasta marzo de 2026. Rentabilidad bruta, devengos y emisión de acciones van en la dirección de la literatura, pero con 10 años el ruido supera al efecto: una señal aleatoria llegó a t 1,87. Consecuencia: ninguna entra en la nota ni en las listas, y la probabilidad a 12 meses no se rehace.</div></section>`;
+}
 function render() {
   ensure();
   const d = L.d, lv = H.S.level;
-  let h = `<p class="lead">¿La puntuación anticipa qué valores lo harán mejor? Aquí se mide cada factor con datos históricos, mes a mes.</p>`;
+  let h = examenF3() + `<p class="lead">¿La puntuación anticipa qué valores lo harán mejor? Aquí se mide cada factor con datos históricos, mes a mes.</p>`;
   if (!d) return h + `<div class="skel" style="height:240px"></div>`;
   if (d.err || !d.categorias) return h + `<div class="err-box"><b>Todavía no hay resultados del laboratorio.</b> Se calculan en la actualización diaria de los datos. ${esc(d.err || "")}</div>`;
 
