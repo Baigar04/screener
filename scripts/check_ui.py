@@ -674,8 +674,8 @@ def r2(pg, base):
     pg.set_viewport_size({"width": 1366, "height": 900})
 
 
-def fase5(pg, base):
-    """Fase 5: plantillas visibles, regiones de un clic, motivo por fila, comparador desde la ficha, crisis desde la cartera, Watchlist plegable y examen en el Laboratorio."""
+def interfaz_f5(pg, base):
+    """Fase 5 (hoja de ruta 3.0): plantillas visibles, regiones de un clic, motivo por fila, comparador desde la ficha, crisis desde la cartera, Watchlist plegable y examen en el Laboratorio."""
     pg.set_viewport_size({"width": 1440, "height": 900})
     pg.goto(base + "#/screener")
     pg.wait_for_selector("table.scr tbody tr[data-sym]", timeout=60000)
@@ -719,13 +719,13 @@ def fase5(pg, base):
     check("Fase 5: Watchlist plegable", w < 60 and w2 > 150, f"{w:.0f} → {w2:.0f} px")
     pg.goto(base + "#/laboratorio")
     pg.wait_for_selector("#view .lab-f3 .lab-t", timeout=60000)
-    t = pg.text_content("#view .lab-f3") or ""
-    check("Fase 5: examen de las 8 señales en el Laboratorio", pg.locator(".lab-f3 .lab-t tbody tr").count() == 8 and "Sin ventaja demostrada" in t)
+    t = pg.text_content("#view .lab-f3:not(.lab-f6)") or ""
+    check("Fase 5: examen de las 8 señales en el Laboratorio", pg.locator(".lab-f3:not(.lab-f6) .lab-t tbody tr").count() == 8 and "Sin ventaja demostrada" in t)
     pg.evaluate("localStorage.setItem('comparar', '[]')")
 
 
-def fase6(pg, base):
-    """Fase 6: tamaño de posición por riesgo en la ficha y el termómetro como estrategia en el Laboratorio."""
+def riesgo_f6(pg, base):
+    """Fase 6 (hoja de ruta 3.0): tamaño de posición por riesgo en la ficha y el termómetro como estrategia en el Laboratorio."""
     pg.set_viewport_size({"width": 1440, "height": 900})
     pg.goto(base + "#/empresa/AAPL")
     pg.evaluate("localStorage.removeItem('capital_ref')")
@@ -746,8 +746,8 @@ def fase6(pg, base):
     check("Fase 6: termómetro como estrategia en el Laboratorio", n >= 1 and "comprar y mantener" in (pg.text_content(".lab-f6") or "").lower(), str(n))
 
 
-def fase4(pg, base):
-    """Fase 4: «Empresas a investigar» con plantillas y motivo; el Top 10 queda plegado."""
+def interfaz_f4(pg, base):
+    """Fase 4 (hoja de ruta 3.0): «Empresas a investigar» con plantillas y motivo; el Top 10 queda plegado."""
     pg.set_viewport_size({"width": 1440, "height": 900})
     pg.goto(base + "#/hoy")
     pg.wait_for_selector("#view [data-hoyidea]", timeout=60000)
@@ -810,7 +810,7 @@ def main():
         errs = []
         where = ["inicio"]
         pg.on("pageerror", lambda e: errs.append(f"{where[0]}: {e}"))
-        for fn in (fichas, navegacion, movil, fase2, tanda2, fase5, fase6, fase7, fase9, diseno1, diseno3, ranking, grafico, riesgo, geopolitica, escenarios, r1, r2, r3, r4, radar, contagio, ra4, fuentes, fase4, fase5, fase6):
+        for fn in (fichas, navegacion, movil, fase2, tanda2, fase5, fase6, fase7, fase9, diseno1, diseno3, ranking, grafico, riesgo, geopolitica, escenarios, r1, r2, r3, r4, radar, contagio, ra4, fuentes, interfaz_f4, interfaz_f5, riesgo_f6):
             try:
                 fn(pg, base)
             except Exception as e:  # noqa: BLE001
