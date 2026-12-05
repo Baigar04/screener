@@ -1,5 +1,5 @@
 {
- "generado": "2026-12-05T14:55:05+00:00",
+ "generado": "2026-12-05T19:26:44+00:00",
  "ficheros": {
   "macro.json": {
    "estado": "ok",
@@ -7,7 +7,7 @@
   },
   "universe.json": {
    "estado": "ok",
-   "detalle": "4326 valores · 4306/4317 precios al día"
+   "detalle": "4325 valores · 4305/4317 precios al día"
   },
   "sectors.json": {
    "estado": "ok",
@@ -15,7 +15,7 @@
   },
   "score.json": {
    "estado": "ok",
-   "detalle": "4326 valores puntuados"
+   "detalle": "4325 valores puntuados"
   },
   "score_hist.json": {
    "estado": "ok",
@@ -39,15 +39,15 @@
   },
   "geo.json": {
    "estado": "ok",
-   "detalle": "GPR 119.0 (p78) · 44 países · 2 pistas · 4042 valores"
+   "detalle": "GPR 119.0 (p78) · 44 países · 2 pistas · 4044 valores"
   },
   "stress.json": {
    "estado": "ok",
-   "detalle": "12 escenarios · 11 bolsas · 4103 valores · 11 divisas"
+   "detalle": "12 escenarios · 11 bolsas · 4105 valores · 11 divisas"
   },
   "prob.json": {
    "estado": "ok",
-   "detalle": "12 mercados · 0 validados · 4031 valores"
+   "detalle": "12 mercados · 0 validados · 4032 valores"
   },
   "top10.json": {
    "estado": "ok",
@@ -59,7 +59,7 @@
   },
   "red.json": {
    "estado": "ok",
-   "detalle": "9 enlaces · 673 10-K leídos · pendientes 0"
+   "detalle": "9 enlaces · 674 10-K leídos · pendientes 0"
   },
   "fuentes.json": {
    "estado": "ok",
@@ -83,7 +83,7 @@
   },
   "news_cache.json": {
    "estado": "ok",
-   "detalle": "4370 entradas"
+   "detalle": "4371 entradas"
   },
   "sec_cache.json": {
    "estado": "ok",
