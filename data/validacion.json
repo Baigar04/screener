@@ -1,5 +1,5 @@
 {
- "generado": "2026-12-05T10:33:09+00:00",
+ "generado": "2026-12-05T11:46:24+00:00",
  "ficheros": {
   "macro.json": {
    "estado": "ok",
@@ -17,7 +17,7 @@
   },
   "score.json": {
    "estado": "ok",
-   "detalle": "4324 valores puntuados",
+   "detalle": "4327 valores puntuados",
    "recuperado": "última versión publicada"
   },
   "score_hist.json": {
@@ -42,15 +42,15 @@
   },
   "geo.json": {
    "estado": "ok",
-   "detalle": "GPR 119.0 (p78) · 44 países · 2 pistas · 4042 valores"
+   "detalle": "GPR 119.0 (p78) · 44 países · 2 pistas · 4043 valores"
   },
   "stress.json": {
    "estado": "ok",
-   "detalle": "12 escenarios · 11 bolsas · 4103 valores · 11 divisas"
+   "detalle": "12 escenarios · 11 bolsas · 4104 valores · 11 divisas"
   },
   "prob.json": {
    "estado": "ok",
-   "detalle": "12 mercados · 0 validados · 4030 valores"
+   "detalle": "12 mercados · 0 validados · 4032 valores"
   },
   "top10.json": {
    "estado": "ok",
@@ -62,7 +62,7 @@
   },
   "red.json": {
    "estado": "ok",
-   "detalle": "7 enlaces · 649 10-K leídos · pendientes 0"
+   "detalle": "9 enlaces · 674 10-K leídos · pendientes 0"
   },
   "fuentes.json": {
    "estado": "ok",
@@ -86,7 +86,7 @@
   },
   "news_cache.json": {
    "estado": "ok",
-   "detalle": "4364 entradas"
+   "detalle": "4370 entradas"
   },
   "sec_cache.json": {
    "estado": "ok",
