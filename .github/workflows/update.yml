@@ -175,9 +175,9 @@ jobs:
               || echo "Aviso: no se pudo descargar IBM Plex $1 $2"
           done
           ls -la _site/assets/fonts
-      - name: Prueba de interfaz con los datos reales (solo al subir cambios)
+      # Si falla alguna comprobación de interfaz, no se publica: la web sigue con la última versión buena.
+      - name: Prueba de interfaz con los datos reales (solo al subir cambios; bloquea la publicación)
         if: github.event_name == 'push'
-        continue-on-error: true
         run: |
           pip install -q playwright==1.63.0
           python scripts/check_ui.py _site
