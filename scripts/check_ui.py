@@ -694,6 +694,7 @@ def fase5(pg, base):
     pg.wait_for_timeout(500)
     pg.evaluate("localStorage.setItem('comparar', '[]')")
     pg.goto(base + "#/empresa/AAPL")
+    pg.reload()   # el comparador vive en memoria: recargar para empezar vacío
     pg.wait_for_selector("#view [data-cmp-toggle]", timeout=60000)
     pg.click("#view [data-cmp-toggle]")
     pg.goto(base + "#/empresa/MSFT")
@@ -721,6 +722,28 @@ def fase5(pg, base):
     t = pg.text_content("#view .lab-f3") or ""
     check("Fase 5: examen de las 8 señales en el Laboratorio", pg.locator(".lab-f3 .lab-t tbody tr").count() == 8 and "Sin ventaja demostrada" in t)
     pg.evaluate("localStorage.setItem('comparar', '[]')")
+
+
+def fase6(pg, base):
+    """Fase 6: tamaño de posición por riesgo en la ficha y el termómetro como estrategia en el Laboratorio."""
+    pg.set_viewport_size({"width": 1440, "height": 900})
+    pg.goto(base + "#/empresa/AAPL")
+    pg.evaluate("localStorage.removeItem('capital_ref')")
+    pg.wait_for_selector("#view .dc", timeout=60000)
+    pg.wait_for_timeout(3000)
+    t = pg.text_content("#view") or ""
+    ok = "Tamaño de posición" in t and ("Límite:" in t or "no se sugiere" in t)
+    check("Fase 6: tamaño de posición en Decisión", ok)
+    if pg.locator("[data-capref]").count():
+        pg.fill("[data-capref]", "20000")
+        pg.dispatch_event("[data-capref]", "change")
+        pg.wait_for_timeout(1200)
+        check("Fase 6: el capital de referencia cambia los euros", pg.evaluate("localStorage.getItem('capital_ref')") == "20000" and "de una cartera de" in (pg.text_content("#view") or ""))
+        pg.evaluate("localStorage.removeItem('capital_ref')")
+    pg.goto(base + "#/laboratorio")
+    pg.wait_for_timeout(5000)
+    n = pg.locator(".lab-f6 tbody tr").count()
+    check("Fase 6: termómetro como estrategia en el Laboratorio", n >= 1 and "comprar y mantener" in (pg.text_content(".lab-f6") or "").lower(), str(n))
 
 
 def fase4(pg, base):
@@ -787,7 +810,7 @@ def main():
         errs = []
         where = ["inicio"]
         pg.on("pageerror", lambda e: errs.append(f"{where[0]}: {e}"))
-        for fn in (fichas, navegacion, movil, fase2, tanda2, fase5, fase6, fase7, fase9, diseno1, diseno3, ranking, grafico, riesgo, geopolitica, escenarios, r1, r2, r3, r4, radar, contagio, ra4, fuentes, fase4, fase5):
+        for fn in (fichas, navegacion, movil, fase2, tanda2, fase5, fase6, fase7, fase9, diseno1, diseno3, ranking, grafico, riesgo, geopolitica, escenarios, r1, r2, r3, r4, radar, contagio, ra4, fuentes, fase4, fase5, fase6):
             try:
                 fn(pg, base)
             except Exception as e:  # noqa: BLE001

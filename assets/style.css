@@ -1508,3 +1508,7 @@ body.wsp-off .wsp>.wsp-tg{display:block;width:100%;padding:12px 0;margin:0}
 .lab-f3{margin-bottom:16px}.lab-f3 .tbl-wrap{overflow-x:auto}
 .lab-t{width:100%;border-collapse:collapse;font-size:12.5px}.lab-t th{font-weight:500;color:var(--muted);text-align:left;padding:6px 8px;border-bottom:1px solid var(--border);white-space:nowrap}
 .lab-t td{padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}.lab-t td:first-child{white-space:normal;min-width:180px}
+/* ---------- Fase 6 · tamaño de posición ---------- */
+.tp-n{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 6px;margin-bottom:6px}.tp-n b{font-size:22px;font-weight:600}
+.tp-cap input{width:84px;font:inherit;font-size:13px;color:var(--text);background:var(--surface-2,transparent);border:1px solid var(--border-strong,var(--border));padding:2px 6px}
+.dc-r .fbox .hint{margin-top:4px}

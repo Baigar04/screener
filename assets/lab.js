@@ -70,10 +70,25 @@ function examenF3() {
     <div class="tbl-wrap"><table class="lab-t"><thead><tr><th>Señal</th><th>Por trimestre</th><th>Al año</th><th>t</th><th>p (Holm)</th><th>IC 90 %</th><th>Años +</th><th>2016-20 / 2021-26</th><th></th></tr></thead><tbody>${fil}</tbody></table></div>
     <div class="hint">Aprueba solo si cumple todo: diferencia media positiva, p corregida por haber probado 8 señales &lt; 0,05, intervalo del 90 % por encima de cero, positiva en al menos el 60 % de los años y del mismo signo en las dos mitades. Compras de directivos: cartera con 2 o más compradores frente al universo, hasta marzo de 2026. Rentabilidad bruta, devengos y emisión de acciones van en la dirección de la literatura, pero con 10 años el ruido supera al efecto: una señal aleatoria llegó a t 1,87. Consecuencia: ninguna entra en la nota ni en las listas, y la probabilidad a 12 meses no se rehace.</div></section>`;
 }
+/* ---------- Fase 6 · termómetro validado medido como estrategia ---------- */
+let ES6;
+function estrategiaF6() {
+  if (ES6 === undefined) { ES6 = null; fetch(`data/estrategia.json?t=${Date.now()}`, { cache: "no-store" }).then((r) => (r.ok ? r.json() : { mercados: {} })).then((j) => { ES6 = j; if (H.S.view === "laboratorio") H.render(); }).catch(() => { ES6 = { mercados: {} }; }); }
+  if (!ES6) return `<div class="skel" style="height:120px"></div>`;
+  const M = Object.values(ES6.mercados || {}).filter((m) => !m.na);
+  if (!M.length) return "";
+  const pc = (x, d = 1) => `${x > 0 ? "+" : x < 0 ? "−" : ""}${nf(Math.abs(x * 100), d)} %`;
+  const fil = M.map((m) => `<tr><td>${esc(m.nombre)} <span class="hint">(${esc(m.etf)})</span></td><td class="num">${pc(m.bh.anual)}</td><td class="num">${pc(m.est.anual)}</td><td class="num">${pc(m.bh.caida_max, 0)}</td><td class="num">${pc(m.est.caida_max, 0)}</td>
+    <td class="num">${nf(m.exposicion_media * 100, 0)} %</td><td class="num">${m.cambios}</td><td>${m.aprueba ? '<span class="ui-pill ok">Mejora</span>' : '<span class="ui-pill nu">No mejora a comprar y mantener</span>'}</td></tr>`).join("");
+  return `<section class="fbox lab-f3 lab-f6"><header><h2>El termómetro de riesgo como estrategia</h2><span class="fbox-r">fase 6 · ${fmtDate(ES6.generado.slice(0, 10))}</span></header>
+    <p class="lead">El termómetro a 3 meses está validado en estas tres bolsas para medir el riesgo. ¿Sirve también para entrar y salir? Regla fijada antes: Normal 100 % invertido, Tensión 50 %, Alerta 0 % (la liquidez no rinde), decidida al cierre de cada mes, costes del 0,10 % por cambio, desde ${esc(M[0].desde)}.</p>
+    <div class="tbl-wrap"><table class="lab-t"><thead><tr><th>Bolsa</th><th>Comprar y mantener</th><th>Con el termómetro</th><th>Caída máx. C y M</th><th>Caída máx. termómetro</th><th>Exposición media</th><th>Cambios</th><th></th></tr></thead><tbody>${fil}</tbody></table></div>
+    <div class="hint">Mejora solo si reduce la caída máxima al menos un 25 % sin perder más de 1 punto de rentabilidad al año. Úsalo para dimensionar el riesgo (cuánto invertir), no para salir y entrar del mercado.</div></section>`;
+}
 function render() {
   ensure();
   const d = L.d, lv = H.S.level;
-  let h = examenF3() + `<p class="lead">¿La puntuación anticipa qué valores lo harán mejor? Aquí se mide cada factor con datos históricos, mes a mes.</p>`;
+  let h = examenF3() + estrategiaF6() + `<p class="lead">¿La puntuación anticipa qué valores lo harán mejor? Aquí se mide cada factor con datos históricos, mes a mes.</p>`;
   if (!d) return h + `<div class="skel" style="height:240px"></div>`;
   if (d.err || !d.categorias) return h + `<div class="err-box"><b>Todavía no hay resultados del laboratorio.</b> Se calculan en la actualización diaria de los datos. ${esc(d.err || "")}</div>`;
 

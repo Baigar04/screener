@@ -257,6 +257,15 @@ def v_prob(d, prev):
     return f"{len(M)} mercados · {sum(1 for m in M.values() if (m.get('examen') or {}).get('validado'))} validados · {len(V)} valores"
 
 
+def v_estrategia(d, prev):
+    check_generado(d, "estrategia.json")
+    M = [m for m in (d.get("mercados") or {}).values() if not m.get("na")]
+    check(len(M) >= 1, "estrategia.json: ninguna bolsa con resultado")
+    for m in M:
+        check(m.get("meses", 0) >= 60 and -1 < m["bh"]["caida_max"] <= 0 and -1 < m["est"]["caida_max"] <= 0, f"estrategia.json: {m.get('nombre')} con datos imposibles")
+    return " · ".join(f"{m['nombre']}: {'mejora' if m['aprueba'] else 'no mejora'}" for m in M)
+
+
 def v_fuentes(d, prev):
     check_generado(d, "fuentes.json")
     F = d.get("fuentes") or []
@@ -390,6 +399,7 @@ RULES = {
     "radar.json": v_radar,
     "red.json": v_red,
     "fuentes.json": v_fuentes,
+    "estrategia.json": v_estrategia,
     "smart.json": v_smart,
     "lab.json": v_lab,
     "fund_cache.json": v_dict("fund_cache.json"),

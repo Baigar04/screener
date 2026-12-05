@@ -818,6 +818,31 @@ function secInforme(c, modo = "evidencia") {
 }
 
 
+
+/* ---------- Fase 6 · tamaño de posición (regla de riesgo; «claude/riesgo-f6-reglas.md») ---------- */
+function tamano(r, worst, h3) {
+  const vol = r.vol3m != null && r.vol3m > 0 ? r.vol3m / 100 : null, w = worst != null && worst < 0 ? -worst / 100 : null;
+  if (vol == null && w == null) return null;
+  const pv = vol != null ? 0.02 / vol : Infinity, ps = w != null ? 0.03 / w : Infinity;
+  let p = Math.min(pv, ps), lim = pv <= ps ? "volatilidad" : "stress test";
+  p = Math.max(0.01, Math.min(0.10, p));
+  if (p === 0.10) lim = "tope del 10 %";
+  if (p === 0.01) lim = "mínimo del 1 %";
+  const alerta = h3?.validado && /alerta/i.test(h3.regimen || "");
+  if (alerta) p /= 2;
+  return { p, lim, vol, w, alerta };
+}
+window.SCRTamano = tamano;
+function boxTamano(r, o) {
+  const ws = o.rows ? o.rows.filter((x) => x.v != null).sort((a, b) => a.v - b.v)[0] : null;
+  const T = tamano(r, ws?.v ?? null, o.h3);
+  if (!T) return box("Tamaño de posición", `<div class="hint">Sin volatilidad ni stress test para este valor: no se sugiere tamaño.</div>`);
+  const cap = +H.store.get("capital_ref", 10000) || 10000;
+  return box("Tamaño de posición", `<div class="tp-n"><b class="num">${nf(T.p * 100, 1)} %</b> <span class="hint">· ${nf(cap * T.p, 0)} € de una cartera de</span>
+      <label class="tp-cap"><input type="number" min="500" step="500" value="${cap}" data-capref="1" aria-label="Capital de referencia en euros"> €</label></div>
+    <div class="hint">Límite: ${esc(T.lim)}${T.vol != null ? ` · volatilidad ${nf(T.vol * 100, 0)} % (2 % / vol. = ${nf(Math.min(0.02 / T.vol, 1) * 100, 1)} %)` : ""}${T.w != null ? ` · peor stress test ${sgn(-T.w * 100, 0)} % (3 % / pérdida = ${nf(Math.min(0.03 / T.w, 1) * 100, 1)} %)` : ""}${T.alerta ? " · su bolsa en alerta: la mitad" : ""}.</div>
+    <div class="hint">Regla de control del riesgo, no recomendación: con este peso, en su peor escenario histórico la posición restaría como mucho un 3 % de la cartera.</div>`, "regla fija · fase 6");
+}
 /* ---------- Fase 4 · pestaña Decisión: conclusión, precio frente a escenarios, 8 criterios, fortalezas y riesgos ---------- */
 const SEM = { bien: ["BIEN", "pos"], neutro: ["NEUTRO", "hint"], ojo: ["OJO", "warn"], mal: ["MAL", "neg"], sd: ["S. D.", "hint"] };
 function peorQ(items, g) {
@@ -873,6 +898,7 @@ function decision(c, o) {
       <div class="inf-2"><section class="fbox"><header><h2>3 fortalezas</h2></header><ul class="inf-ul">${o.favor.slice(0, 3).map(o.li).join("") || '<li class="hint">Sin argumentos con datos suficientes.</li>'}</ul></section>
         <section class="fbox"><header><h2>3 riesgos</h2></header><ul class="inf-ul">${o.contra.slice(0, 3).map(o.li).join("") || '<li class="hint">Sin riesgos destacados con datos.</li>'}</ul></section></div>
     </div><div class="dc-r">
+      ${boxTamano(r, o)}
       ${box("Qué invalidaría la tesis", `<ul class="inf-ul">${o.inv.map((x) => `<li>${x}</li>`).join("")}</ul>`)}
       ${box("Catalizadores", `<div id="fcat"><div class="skel" style="height:140px"></div></div>`, "resultados, directivos, noticias")}
       ${box("Tu decisión", `<div class="f-ev">${myResearch(c)}</div><button class="link-btn" data-fsec="evidencia">Horizontes, métodos y fuentes en Evidencia →</button>`, "diario")}
@@ -944,6 +970,10 @@ function informePDF(sym) {
   window.addEventListener("afterprint", done);
   setTimeout(() => { window.print(); setTimeout(() => document.body.classList.contains("print-inf") && !matchMedia("print").matches && done(), 1500); }, 60);
 }
+document.addEventListener("change", (e) => {
+  const t = e.target;
+  if (t?.dataset?.capref) { const v = Math.max(500, +t.value || 10000); H.store.set("capital_ref", v); setTimeout(H.render, 0); }
+});
 H.handlers.push((t) => {
   let b;
   if ((b = t.closest("[data-apuesta]"))) { window.SCRDiario?.openForm(b.dataset.apuesta, APU[b.dataset.apuesta] || { tipo: "apuesta", hz: "largo" }); return true; }
