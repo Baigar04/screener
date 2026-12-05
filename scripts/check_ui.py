@@ -724,6 +724,22 @@ def interfaz_f5(pg, base):
     pg.evaluate("localStorage.setItem('comparar', '[]')")
 
 
+def cartera_n(pg, base):
+    """Con 5 valores pedidos y 2 candidatos sin histórico, la cartera debe salir con 5 (entran los siguientes)."""
+    pg.goto(base + "#/hoy"); pg.wait_for_timeout(800)
+    pg.evaluate("localStorage.setItem('cartera_cfg', JSON.stringify({src:'top',n:5,wmax:20,metodo:'riesgo',region:'Todas',seccap:3,capital:10000}))")
+    pg.reload(); pg.wait_for_timeout(1500)
+    pg.evaluate("""(() => { const top = SCRUni().filter(r => r.score != null).sort((a, b) => b.score - a.score).slice(0, 2).map(r => r.sym);
+      const orig = SCRChart.loadPrices; SCRChart.loadPrices = (s) => top.includes(s) ? Promise.reject(new Error('nohist')) : orig(s); })()""")
+    pg.goto(base + "#/carteras"); pg.wait_for_timeout(1500)
+    pg.click("[data-cbuild]"); pg.wait_for_timeout(6000)
+    n = pg.evaluate("(document.querySelector('#view table')?.querySelectorAll('tbody tr')||[]).length")
+    aviso = pg.evaluate("[...document.querySelectorAll('#view .method')].some(x => /sustituido/.test(x.textContent))")
+    suma = pg.evaluate("[...document.querySelector('#view table').querySelectorAll('tbody tr')].reduce((a, t) => a + parseFloat([...t.cells].find(c => / %$/.test(c.textContent.trim())).textContent.replace(',', '.')), 0)")
+    check("Cartera de 5 con 2 candidatos sin histórico: salen 5 y suman 100 %", n == 5 and aviso and abs(suma - 100) < 0.5, f"{n} valores · suma {suma:.1f} % · aviso {aviso}")
+    pg.evaluate("localStorage.removeItem('cartera_cfg')")
+
+
 def anchos(pg, base):
     """Entre 641 y 1180 px (portátiles, ventana partida) el contenido debe tener anchura y el gráfico dibujarse."""
     for w in (1024, 800):
@@ -822,7 +838,7 @@ def main():
         errs = []
         where = ["inicio"]
         pg.on("pageerror", lambda e: errs.append(f"{where[0]}: {e}"))
-        for fn in (fichas, navegacion, movil, fase2, tanda2, fase5, fase6, fase7, fase9, diseno1, diseno3, ranking, grafico, riesgo, geopolitica, escenarios, r1, r2, r3, r4, radar, contagio, ra4, fuentes, interfaz_f4, interfaz_f5, riesgo_f6, anchos):
+        for fn in (fichas, navegacion, movil, fase2, tanda2, fase5, fase6, fase7, fase9, diseno1, diseno3, ranking, grafico, riesgo, geopolitica, escenarios, r1, r2, r3, r4, radar, contagio, ra4, fuentes, interfaz_f4, interfaz_f5, riesgo_f6, anchos, cartera_n):
             try:
                 fn(pg, base)
             except Exception as e:  # noqa: BLE001

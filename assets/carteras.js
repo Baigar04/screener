@@ -40,14 +40,29 @@ function candidates() {
   else list = all.filter((r) => r.score != null).sort((a, b) => b.score - a.score);
   if (C.cfg.region !== "Todas") list = list.filter((r) => r.region === C.cfg.region);
   if (C.cfg.src !== "top") list.sort((a, b) => (b.score ?? -1) - (a.score ?? -1));
-  const per = {}, out = [];
-  for (const r of list) {
-    if (out.length >= C.cfg.n) break;
-    const k = r.sector || "-";
-    if ((per[k] || 0) >= C.cfg.seccap) continue;
-    per[k] = (per[k] || 0) + 1; out.push(r);
+  return list;
+}
+/* Elige los n primeros con al menos 120 sesiones de histórico, respetando el máximo por sector:
+   si uno no tiene histórico, entra el siguiente de la lista (antes la cartera se quedaba corta). */
+async function pickCandidates(list) {
+  const per = {}, ok = [], ser = [], sinHist = [];
+  let i = 0;
+  while (ok.length < C.cfg.n && i < list.length) {
+    const lote = [];
+    const cupo = { ...per };
+    while (lote.length < C.cfg.n - ok.length && i < list.length) {
+      const r = list[i++], k = r.sector || "-";
+      if ((cupo[k] || 0) >= C.cfg.seccap) continue;
+      cupo[k] = (cupo[k] || 0) + 1; lote.push(r);
+    }
+    const ps = await Promise.all(lote.map((r) => prices(r.sym).catch(() => null)));
+    lote.forEach((r, j) => {
+      const k = r.sector || "-";
+      if (ps[j] && ps[j].c.length > 120 && ok.length < C.cfg.n && (per[k] || 0) < C.cfg.seccap) { per[k] = (per[k] || 0) + 1; ok.push(r); ser.push(ps[j]); }
+      else if (!(ps[j] && ps[j].c.length > 120)) sinHist.push(r.sym);
+    });
   }
-  return out;
+  return { ok, ser, sinHist };
 }
 /* los precios de la web no están ajustados: un salto que coincide con un split típico (2:1, 1:10…) se trata como día sin cambio */
 const SPLITS = [2, 3, 4, 5, 8, 10, 15, 20, 25, 30, 40, 50];
@@ -170,13 +185,12 @@ function riskHtml(k) {
 async function build() {
   C.busy = true; C.err = null; C.res = null; H.render();
   try {
-    const cand = candidates();
-    if (cand.length < 2) throw new Error("Hacen falta al menos 2 valores candidatos. Prueba otra fuente o más valores.");
-    if (C.cfg.wmax / 100 * cand.length < 1) throw new Error(`Con ${cand.length} valores y un peso máximo del ${C.cfg.wmax} % no se llega al 100 %. Sube el peso máximo o el número de valores.`);
-    const [ser, fx, bus, beu] = await Promise.all([Promise.all(cand.map((r) => prices(r.sym).catch(() => null))), eurusd(),
-      benchUS(), benchEU()]);
-    const ok = cand.filter((_, i) => ser[i] && ser[i].c.length > 120), oks = ser.filter((s) => s && s.c.length > 120);
+    const lista = candidates();
+    if (lista.length < 2) throw new Error("Hacen falta al menos 2 valores candidatos. Prueba otra fuente o más valores.");
+    const [pk, fx, bus, beu] = await Promise.all([pickCandidates(lista), eurusd(), benchUS(), benchEU()]);
+    const ok = pk.ok, oks = pk.ser;
     if (ok.length < 2) throw new Error("No hay histórico suficiente para estos valores.");
+    if (C.cfg.wmax / 100 * ok.length < 1 - 1e-9) throw new Error(`Solo ${ok.length} valores tienen histórico suficiente${pk.sinHist.length ? ` (sin histórico: ${pk.sinHist.join(", ")})` : ""} y con un peso máximo del ${C.cfg.wmax} % no se llega al 100 %. Sube el peso máximo o elige otra fuente.`);
     const { dates, R } = alignReturns(oks);
     const { S, mu } = covMatrix(R.map((x) => x.r));
     const w = optimise(C.cfg.metodo, S, mu, C.cfg.wmax / 100);
@@ -200,7 +214,7 @@ async function build() {
     });
     const sect = {}; items.forEach((x) => { sect[x.r.sector || "—"] = (sect[x.r.sector || "—"] || 0) + x.w * 100; });
     C.res = { items, vol, ret: port[port.length - 1] - 100, mdd: mdd * 100, sharpe: vol ? ((port[port.length - 1] - 100) - 3) / vol : null, port, bench, dates, sect, fx,
-      excl: cand.length - ok.length, metodo: C.cfg.metodo,
+      excl: pk.sinHist, corta: ok.length < C.cfg.n, metodo: C.cfg.metodo,
       risk: (() => { try { return riskCalc(ok, oks, w, bus, beu, C.cfg.capital); } catch (er) { console.warn(er); return null; } })() };
   } catch (e) { C.err = e.message; }
   C.busy = false; H.render();
@@ -244,7 +258,7 @@ function renderBuild() {
     <div class="method">* Simulación con los pesos actuales sobre el último año: los valores se eligieron con información de hoy, así que sobreestima el resultado. No es una previsión.</div>
     <div class="f-grid" style="margin-top:12px"><div><div class="tbl-wrap"><table><thead><tr><th>Valor</th><th>Peso</th><th>Importe</th><th data-tip="Número aproximado de acciones al cambio actual">Acciones</th><th>Puntuación</th><th>Volatilidad</th><th data-tip="Parte del riesgo total de la cartera que aporta el valor">Aporte al riesgo</th><th data-tip="Regla de riesgo de la fase 6: el menor de 2 % / volatilidad y 3 % / pérdida del peor stress test, entre 1 % y 10 %. No es una recomendación.">Tamaño por riesgo</th></tr></thead><tbody>
     ${r.items.map((x) => `<tr data-sym="${esc(x.r.sym)}"><td><b>${esc(x.r.sym)}</b> <span class="nm">${esc((x.r.nombre || "").slice(0, 20))}</span></td><td class="num">${pct(x.w * 100)}</td><td class="num">${eur(x.eur)}</td><td class="num">${x.acc ?? "—"}</td><td class="num">${x.r.score ?? "—"}</td><td class="num">${pct(x.vol, 0)}</td><td class="num">${pct(x.rc, 0)}</td>${sugerido(x)}</tr>`).join("")}
-    </tbody></table></div>${r.excl ? `<div class="method">${r.excl} candidato(s) excluido(s) por falta de histórico.</div>` : ""}</div>
+    </tbody></table></div>${r.excl && r.excl.length ? `<div class="method">Sin histórico suficiente, sustituido${r.excl.length > 1 ? "s" : ""} por el siguiente de la lista: ${r.excl.map(esc).join(", ")}.${r.corta ? ` No hay más candidatos con histórico: la cartera queda en ${r.items.length} valores.` : ""}</div>` : ""}</div>
     <div><div class="box"><b>Evolución simulada 1 año (base 100)</b>${line(r.dates, r.bench ? [r.port, r.bench] : [r.port], ["var(--accent)", "var(--faint)"], r.bench ? ["Cartera", "Índices de referencia (S&P 500 y Euro Stoxx 50 según peso por región)"] : ["Cartera"])}</div>
     <div class="box">${stressBox(r)}</div>
     <div class="bar" style="margin-top:12px"><button class="icon-btn primary" data-csave="1">Guardar cartera</button><button class="icon-btn" data-ccsv="1">Exportar CSV</button></div></div></div>
