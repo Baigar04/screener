@@ -1,24 +1,21 @@
 {
- "generado": "2026-12-05T11:46:24+00:00",
+ "generado": "2026-12-05T13:38:04+00:00",
  "ficheros": {
   "macro.json": {
    "estado": "ok",
    "detalle": "29/29 series al día"
   },
   "universe.json": {
-   "estado": "no válido",
-   "motivo": "universe.json: CAN con volatilidad fuera de rango (3682.0)",
-   "recuperado": "última versión publicada"
+   "estado": "ok",
+   "detalle": "4326 valores · 4306/4317 precios al día"
   },
   "sectors.json": {
    "estado": "ok",
-   "detalle": "11 sectores",
-   "recuperado": "última versión publicada"
+   "detalle": "11 sectores"
   },
   "score.json": {
    "estado": "ok",
-   "detalle": "4327 valores puntuados",
-   "recuperado": "última versión publicada"
+   "detalle": "4326 valores puntuados"
   },
   "score_hist.json": {
    "estado": "ok",
@@ -42,11 +39,12 @@
   },
   "geo.json": {
    "estado": "ok",
-   "detalle": "GPR 119.0 (p78) · 44 países · 2 pistas · 4043 valores"
+   "detalle": "GPR 119.0 (p78) · 44 países · 2 pistas · 0 valores"
   },
   "stress.json": {
-   "estado": "ok",
-   "detalle": "12 escenarios · 11 bolsas · 4104 valores · 11 divisas"
+   "estado": "no válido",
+   "motivo": "stress.json: ha perdido muchos valores",
+   "recuperado": "última versión publicada"
   },
   "prob.json": {
    "estado": "ok",
@@ -57,12 +55,14 @@
    "detalle": "corto 10 · medio 10 · largo 10 · examen corto: no aprueba"
   },
   "radar.json": {
-   "estado": "ok",
-   "detalle": "14 temas · 14 con fase · Robótica: Reposo, IA generativa y semiconductores: Reposo, Centros de datos y energía para la IA: Reposo, Nuclear y uranio: Reposo…"
+   "estado": "no válido",
+   "motivo": "radar.json: solo 0 temas con fase",
+   "recuperado": "última versión publicada"
   },
   "red.json": {
-   "estado": "ok",
-   "detalle": "9 enlaces · 674 10-K leídos · pendientes 0"
+   "estado": "no válido",
+   "motivo": "red.json: pierde más de la mitad de los enlaces (9 → 0)",
+   "recuperado": "última versión publicada"
   },
   "fuentes.json": {
    "estado": "ok",
@@ -102,9 +102,9 @@
   }
  },
  "recuperados": [
-  "score.json",
-  "sectors.json",
-  "universe.json"
+  "radar.json",
+  "red.json",
+  "stress.json"
  ],
  "sin_recuperar": []
 }
