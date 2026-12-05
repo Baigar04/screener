@@ -512,7 +512,7 @@ def rsi(c, n=14):
     return 100 - 100 / (1 + up / dn)
 
 
-SPLITS = [2, 3, 4, 5, 8, 10, 15, 20, 25, 30, 40, 50]
+FACTORES_SPLIT = (2, 3, 4, 5, 8, 10, 15, 20, 25, 30, 40, 50)
 
 
 def desplit(df):
@@ -527,7 +527,7 @@ def desplit(df):
         q = b / a
         if 0.6 < q < 1.6:
             continue
-        for k in SPLITS:
+        for k in FACTORES_SPLIT:
             f = k if abs(q / k - 1) < 0.04 else 1 / k if abs(q * k - 1) < 0.04 else None
             if f:
                 for col in ("Open", "High", "Low", "Close"):

@@ -33,3 +33,8 @@ def test_split_sin_ajustar_y_movimiento_real():
 def test_serie_normal_intacta():
     close = [10.0, 10.5, 10.2, 9.8, 10.1]
     assert desplit(_df(close))["Close"].tolist() == close
+
+
+def test_no_tapa_el_registro_de_splits():
+    import fetch_equities as F
+    assert isinstance(F.SPLITS, dict)  # el 5-dic una lista con el mismo nombre rompió la descarga de Yahoo
