@@ -1,5 +1,5 @@
 {
- "generado": "2026-12-05T13:38:04+00:00",
+ "generado": "2026-12-05T14:55:05+00:00",
  "ficheros": {
   "macro.json": {
    "estado": "ok",
@@ -39,30 +39,27 @@
   },
   "geo.json": {
    "estado": "ok",
-   "detalle": "GPR 119.0 (p78) · 44 países · 2 pistas · 0 valores"
+   "detalle": "GPR 119.0 (p78) · 44 países · 2 pistas · 4042 valores"
   },
   "stress.json": {
-   "estado": "no válido",
-   "motivo": "stress.json: ha perdido muchos valores",
-   "recuperado": "última versión publicada"
+   "estado": "ok",
+   "detalle": "12 escenarios · 11 bolsas · 4103 valores · 11 divisas"
   },
   "prob.json": {
    "estado": "ok",
-   "detalle": "12 mercados · 0 validados · 4032 valores"
+   "detalle": "12 mercados · 0 validados · 4031 valores"
   },
   "top10.json": {
    "estado": "ok",
    "detalle": "corto 10 · medio 10 · largo 10 · examen corto: no aprueba"
   },
   "radar.json": {
-   "estado": "no válido",
-   "motivo": "radar.json: solo 0 temas con fase",
-   "recuperado": "última versión publicada"
+   "estado": "ok",
+   "detalle": "14 temas · 14 con fase · Robótica: Reposo, IA generativa y semiconductores: Reposo, Centros de datos y energía para la IA: Reposo, Nuclear y uranio: Reposo…"
   },
   "red.json": {
-   "estado": "no válido",
-   "motivo": "red.json: pierde más de la mitad de los enlaces (9 → 0)",
-   "recuperado": "última versión publicada"
+   "estado": "ok",
+   "detalle": "9 enlaces · 673 10-K leídos · pendientes 0"
   },
   "fuentes.json": {
    "estado": "ok",
@@ -101,10 +98,6 @@
    "detalle": "2 entradas"
   }
  },
- "recuperados": [
-  "radar.json",
-  "red.json",
-  "stress.json"
- ],
+ "recuperados": [],
  "sin_recuperar": []
 }
