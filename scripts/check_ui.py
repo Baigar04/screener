@@ -724,6 +724,18 @@ def interfaz_f5(pg, base):
     pg.evaluate("localStorage.setItem('comparar', '[]')")
 
 
+def anchos(pg, base):
+    """Entre 641 y 1180 px (portátiles, ventana partida) el contenido debe tener anchura y el gráfico dibujarse."""
+    for w in (1024, 800):
+        pg.set_viewport_size({"width": w, "height": 900})
+        pg.goto(base + "#/empresa/AAPL/grafico")
+        pg.wait_for_timeout(4000)
+        vw = pg.evaluate("document.getElementById('view').getBoundingClientRect().width")
+        cw = pg.evaluate("(document.getElementById('fchart')||{getBoundingClientRect:()=>({width:0})}).getBoundingClientRect().width")
+        check(f"Anchura {w} px: contenido y gráfico visibles", vw > w * 0.8 and cw > w * 0.7, f"vista {vw:.0f} px · gráfico {cw:.0f} px")
+    pg.set_viewport_size({"width": 1366, "height": 900})
+
+
 def riesgo_f6(pg, base):
     """Fase 6 (hoja de ruta 3.0): tamaño de posición por riesgo en la ficha y el termómetro como estrategia en el Laboratorio."""
     pg.set_viewport_size({"width": 1440, "height": 900})
@@ -810,7 +822,7 @@ def main():
         errs = []
         where = ["inicio"]
         pg.on("pageerror", lambda e: errs.append(f"{where[0]}: {e}"))
-        for fn in (fichas, navegacion, movil, fase2, tanda2, fase5, fase6, fase7, fase9, diseno1, diseno3, ranking, grafico, riesgo, geopolitica, escenarios, r1, r2, r3, r4, radar, contagio, ra4, fuentes, interfaz_f4, interfaz_f5, riesgo_f6):
+        for fn in (fichas, navegacion, movil, fase2, tanda2, fase5, fase6, fase7, fase9, diseno1, diseno3, ranking, grafico, riesgo, geopolitica, escenarios, r1, r2, r3, r4, radar, contagio, ra4, fuentes, interfaz_f4, interfaz_f5, riesgo_f6, anchos):
             try:
                 fn(pg, base)
             except Exception as e:  # noqa: BLE001

@@ -950,7 +950,7 @@ tbody tr:hover td{background:var(--surface)}
 :root[data-dens="compacta"] td,:root[data-dens="compacta"] th{padding-top:3px;padding-bottom:3px}
 :root[data-dens="amplia"] td,:root[data-dens="amplia"] th{padding-top:7px;padding-bottom:7px}
 /* adaptación */
-@media (max-width:1180px){:root{--wsp:0px}.wsp{display:none}.tabsbar{padding-left:14px}}
+@media (max-width:1180px){:root{--wsp:0px}.wsp{display:none}.tabsbar{padding-left:14px}.app{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:980px){.top .status{display:none}}
 @media (max-width:640px){
   :root{--top:46px;--tabs:36px}
@@ -1501,7 +1501,7 @@ details.nw-d[open]{background:var(--surface-2);padding:6px 8px;margin:4px -8px}
 .scr-tpl>.hint{margin-right:4px}.scr-mis{margin-left:10px}
 .mot{font-size:11.5px;color:var(--muted);margin-top:2px;white-space:normal}
 .side-sep{align-self:center;font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--faint);padding:0 6px 0 14px;border-left:1px solid var(--border);margin-left:6px;white-space:nowrap}
-body.wsp-off .app{grid-template-columns:34px minmax(0,1fr)}
+@media (min-width:1181px){body.wsp-off{--wsp:34px}}
 .wsp-tg{background:none;border:0;color:var(--muted);cursor:pointer;font:inherit;font-size:13px;padding:0 2px;margin-left:6px}
 .wsp-tg:hover{color:var(--text)}
 body.wsp-off .wsp>.wsp-tg{display:block;width:100%;padding:12px 0;margin:0}
