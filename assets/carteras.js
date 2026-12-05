@@ -242,8 +242,8 @@ function renderBuild() {
     ${[["Volatilidad esperada", pct(r.vol)], ["Rentabilidad 1 año*", spct(r.ret)], ["Máxima caída 1 año*", pct(r.mdd)], ["Sharpe 1 año*", nf(r.sharpe, 2)], ["Valores", r.items.length], ["Mayor sector", (() => { const e = Object.entries(r.sect).sort((a, b) => b[1] - a[1])[0]; return e ? `${pct(e[1], 0)}` : "—"; })()]]
       .map(([l, v]) => `<div class="kpi" style="cursor:default"><span class="k-l">${l}</span><span class="k-v num">${v}</span></div>`).join("")}</div>
     <div class="method">* Simulación con los pesos actuales sobre el último año: los valores se eligieron con información de hoy, así que sobreestima el resultado. No es una previsión.</div>
-    <div class="f-grid" style="margin-top:12px"><div><div class="tbl-wrap"><table><thead><tr><th>Valor</th><th>Peso</th><th>Importe</th><th data-tip="Número aproximado de acciones al cambio actual">Acciones</th><th>Puntuación</th><th>Volatilidad</th><th data-tip="Parte del riesgo total de la cartera que aporta el valor">Aporte al riesgo</th></tr></thead><tbody>
-    ${r.items.map((x) => `<tr data-sym="${esc(x.r.sym)}"><td><b>${esc(x.r.sym)}</b> <span class="nm">${esc((x.r.nombre || "").slice(0, 20))}</span></td><td class="num">${pct(x.w * 100)}</td><td class="num">${eur(x.eur)}</td><td class="num">${x.acc ?? "—"}</td><td class="num">${x.r.score ?? "—"}</td><td class="num">${pct(x.vol, 0)}</td><td class="num">${pct(x.rc, 0)}</td></tr>`).join("")}
+    <div class="f-grid" style="margin-top:12px"><div><div class="tbl-wrap"><table><thead><tr><th>Valor</th><th>Peso</th><th>Importe</th><th data-tip="Número aproximado de acciones al cambio actual">Acciones</th><th>Puntuación</th><th>Volatilidad</th><th data-tip="Parte del riesgo total de la cartera que aporta el valor">Aporte al riesgo</th><th data-tip="Regla de riesgo de la fase 6: el menor de 2 % / volatilidad y 3 % / pérdida del peor stress test, entre 1 % y 10 %. No es una recomendación.">Tamaño por riesgo</th></tr></thead><tbody>
+    ${r.items.map((x) => `<tr data-sym="${esc(x.r.sym)}"><td><b>${esc(x.r.sym)}</b> <span class="nm">${esc((x.r.nombre || "").slice(0, 20))}</span></td><td class="num">${pct(x.w * 100)}</td><td class="num">${eur(x.eur)}</td><td class="num">${x.acc ?? "—"}</td><td class="num">${x.r.score ?? "—"}</td><td class="num">${pct(x.vol, 0)}</td><td class="num">${pct(x.rc, 0)}</td>${sugerido(x)}</tr>`).join("")}
     </tbody></table></div>${r.excl ? `<div class="method">${r.excl} candidato(s) excluido(s) por falta de histórico.</div>` : ""}</div>
     <div><div class="box"><b>Evolución simulada 1 año (base 100)</b>${line(r.dates, r.bench ? [r.port, r.bench] : [r.port], ["var(--accent)", "var(--faint)"], r.bench ? ["Cartera", "Índices de referencia (S&P 500 y Euro Stoxx 50 según peso por región)"] : ["Cartera"])}</div>
     <div class="box">${stressBox(r)}</div>
@@ -285,6 +285,14 @@ async function benchRet(p) {
     const ra = r(a), re = r(e);
     return ra != null && re != null ? p.us * ra + (1 - p.us) * re : ra ?? re;
   } catch (e) { return null; }
+}
+/* fase 6: peso actual frente al tamaño por riesgo de la ficha */
+function sugerido(x) {
+  const ws = window.SCRStress?.symRows?.(x.r.sym)?.filter((y) => y.v != null).sort((a, b) => a.v - b.v)[0];
+  const T = window.SCRTamano?.({ ...x.r, vol3m: x.r.vol3m ?? (x.vol != null ? x.vol : null) }, ws?.v ?? null, null);
+  if (!T) return `<td class="num hint">—</td>`;
+  const exc = x.w > T.p * 1.25;
+  return `<td class="num${exc ? " warn" : ""}" title="${exc ? "El peso actual supera en más de un 25 % el tamaño por riesgo" : ""}">${pct(T.p * 100, 1)}${exc ? " ⚠" : ""}</td>`;
 }
 function renderSaved() {
   if (!C.saved.length) return `<div class="soon-box">No hay carteras guardadas. Construye una y pulsa «Guardar cartera». Se guardan en este navegador; usa «Exportar todas» para llevarlas a otro dispositivo.</div>
