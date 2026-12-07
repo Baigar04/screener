@@ -401,6 +401,35 @@
    "youtube": "ValueSchool",
    "web": "https://www.youtube.com/@ValueSchool",
    "por_que": "Inversión en valor en español; divulgación ligada a una gestora."
+  },
+  {
+   "id": "a16z-video",
+   "nombre": "The a16z Show (vídeo)",
+   "tipo": "video",
+   "nivel": "C",
+   "estrella": false,
+   "sector": "tecnologia",
+   "idioma": "en",
+   "youtube": [
+    "a16z",
+    "a16zvideos"
+   ],
+   "web": "https://www.youtube.com/@a16z",
+   "por_que": "Fundadores y directivos de IA y tecnología entrevistados por Andreessen Horowitz; invierte en muchas de las empresas de las que habla."
+  },
+  {
+   "id": "relentless",
+   "nombre": "Relentless (Ti Morse)",
+   "tipo": "podcast",
+   "nivel": "C",
+   "estrella": false,
+   "sector": "tecnologia",
+   "idioma": "en",
+   "itunes": [
+    "Relentless Ti Morse"
+   ],
+   "web": "https://www.iheart.com/podcast/119259604/",
+   "por_que": "Entrevistas largas a fundadores de IA, defensa e industria (Sam Altman, julio de 2026); opinión de los propios protagonistas."
   }
  ]
 }

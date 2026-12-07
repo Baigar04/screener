@@ -159,7 +159,11 @@ def resolver(f, cache):
         for h in hs:
             try:
                 page = http_get(f"https://www.youtube.com/@{h}", ua=UA, timeout=40, tries=1)
-                m = re.search(r'"(?:channelId|externalId)":"(UC[\w-]{22})"', page) or re.search(r"channel/(UC[\w-]{22})", page)
+                # primero el canal de la propia página (canónico o externalId); el primer «channelId» suelto
+                # puede ser el de un vídeo recomendado (así Bloomberg Television acabó en un canal coreano)
+                m = (re.search(r'<link rel="canonical" href="https://www\.youtube\.com/channel/(UC[\w-]{22})"', page)
+                     or re.search(r'"externalId":"(UC[\w-]{22})"', page)
+                     or re.search(r'"channelId":"(UC[\w-]{22})"', page) or re.search(r"channel/(UC[\w-]{22})", page))
                 if m:
                     break
             except Exception as e:  # noqa: BLE001
