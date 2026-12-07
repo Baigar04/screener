@@ -1512,3 +1512,12 @@ body.wsp-off .wsp>.wsp-tg{display:block;width:100%;padding:12px 0;margin:0}
 .tp-n{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 6px;margin-bottom:6px}.tp-n b{font-size:22px;font-weight:600}
 .tp-cap input{width:84px;font:inherit;font-size:13px;color:var(--text);background:var(--surface-2,transparent);border:1px solid var(--border-strong,var(--border));padding:2px 6px}
 .dc-r .fbox .hint{margin-top:4px}
+
+/* fase 9 · múltiplos frente a historia y sector */
+.mu-box{margin:12px 22px 0}
+.mu-t td.pos{color:var(--pos)}.mu-t td.neg{color:var(--neg)}.mu-t td.mu{color:var(--muted)}
+.mu-bar{position:relative;height:8px;border-radius:4px;background:var(--surface-2);margin:0 6px}
+.mu-bar .mu-med{position:absolute;top:-3px;width:2px;height:14px;background:var(--muted);transform:translateX(-1px)}
+.mu-bar .mu-act{position:absolute;top:-3px;width:14px;height:14px;border-radius:50%;background:var(--accent);transform:translateX(-7px);border:2px solid var(--surface)}
+.mu-bar .mu-act.pos{background:var(--pos)}.mu-bar .mu-act.neg{background:var(--neg)}
+@media (max-width:640px){.mu-box{margin:12px 10px 0}.mu-t td:last-child{white-space:normal;min-width:84px}.mu-h th:nth-child(4){min-width:90px!important}.mu-t td,.mu-t th{padding-left:6px;padding-right:6px}.mu-h th:is(:nth-child(3),:nth-child(5),:nth-child(6),:nth-child(7)),.mu-h td:is(:nth-child(3),:nth-child(5),:nth-child(6),:nth-child(7)),.mu-s th:is(:nth-child(3),:nth-child(5)),.mu-s td:is(:nth-child(3),:nth-child(5)){display:none}.mu-h td[colspan],.mu-s td[colspan]{display:table-cell}}

@@ -740,6 +740,23 @@ def cartera_n(pg, base):
     pg.evaluate("localStorage.removeItem('cartera_cfg')")
 
 
+def multiplos_f9(pg, base):
+    """Fase 9: bloque de múltiplos frente a historia y sector en Cuentas y valoración."""
+    pg.goto(base + "#/empresa/AAPL/cuentas")
+    pg.wait_for_selector(".mu-box", timeout=30000)
+    pg.wait_for_timeout(800)
+    t = pg.inner_text(".mu-box")
+    hist = pg.evaluate("[...document.querySelectorAll('.mu-box tr[data-mu]')].map(r => r.innerText.replace(/\\s+/g, ' '))")
+    sect = pg.evaluate("[...document.querySelectorAll('.mu-box tr[data-ms]')].map(r => r.innerText.replace(/\\s+/g, ' '))")
+    con_lectura = sum(1 for x in hist if "historia" in x or "rango habitual" in x)
+    check("F9: múltiplos frente a historia (AAPL)", len(hist) == 4 and con_lectura >= 2 and pg.locator(".mu-box .mu-bar").count() >= 2, " | ".join(hist)[:220])
+    check("F9: múltiplos frente a su sector (AAPL)", len(sect) == 4 and any("sector" in x or "rango habitual" in x for x in sect) and "sin ventaja demostrada" in t, " | ".join(sect)[:220])
+    pg.goto(base + "#/empresa/SAN.MC/cuentas")
+    pg.wait_for_selector(".mu-box", timeout=30000)
+    t2 = pg.inner_text(".mu-box")
+    check("F9: fuera de EE. UU. solo sector, con aviso", "fase 13" in t2 and pg.locator(".mu-box tr[data-ms]").count() == 4, t2[:120].replace("\n", " "))
+
+
 def anchos(pg, base):
     """Entre 641 y 1180 px (portátiles, ventana partida) el contenido debe tener anchura y el gráfico dibujarse."""
     for w in (1024, 800):
@@ -838,7 +855,7 @@ def main():
         errs = []
         where = ["inicio"]
         pg.on("pageerror", lambda e: errs.append(f"{where[0]}: {e}"))
-        for fn in (fichas, navegacion, movil, fase2, tanda2, fase5, fase6, fase7, fase9, diseno1, diseno3, ranking, grafico, riesgo, geopolitica, escenarios, r1, r2, r3, r4, radar, contagio, ra4, fuentes, interfaz_f4, interfaz_f5, riesgo_f6, anchos, cartera_n):
+        for fn in (fichas, navegacion, movil, fase2, tanda2, fase5, fase6, fase7, fase9, diseno1, diseno3, ranking, grafico, riesgo, geopolitica, escenarios, r1, r2, r3, r4, radar, contagio, ra4, fuentes, interfaz_f4, interfaz_f5, riesgo_f6, anchos, cartera_n, multiplos_f9):
             try:
                 fn(pg, base)
             except Exception as e:  # noqa: BLE001
