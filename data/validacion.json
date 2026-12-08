@@ -1,24 +1,21 @@
 {
- "generado": "2026-12-08T01:03:11+00:00",
+ "generado": "2026-12-08T02:56:15+00:00",
  "ficheros": {
   "macro.json": {
    "estado": "ok",
    "detalle": "29/29 series al día"
   },
   "universe.json": {
-   "estado": "no válido",
-   "motivo": "universe.json: AGXI con volatilidad fuera de rango (1140.8)",
-   "recuperado": "última versión publicada"
+   "estado": "ok",
+   "detalle": "4320 valores · 4300/4312 precios al día"
   },
   "sectors.json": {
    "estado": "ok",
-   "detalle": "11 sectores",
-   "recuperado": "última versión publicada"
+   "detalle": "11 sectores"
   },
   "score.json": {
    "estado": "ok",
-   "detalle": "4318 valores puntuados",
-   "recuperado": "última versión publicada"
+   "detalle": "4320 valores puntuados"
   },
   "score_hist.json": {
    "estado": "ok",
@@ -30,7 +27,7 @@
   },
   "amplitud.json": {
    "estado": "ok",
-   "detalle": "EE. UU.: 45.6 % > SMA50, Europa: 61.4 % > SMA50"
+   "detalle": "EE. UU.: 49.2 % > SMA50, Europa: 61.4 % > SMA50"
   },
   "insiders.json": {
    "estado": "ok",
@@ -38,19 +35,19 @@
   },
   "risk.json": {
    "estado": "ok",
-   "detalle": "11 bolsas · 0 validadas · S&P 500 17.3 % · Nasdaq 100 23.2 % · Euro Stoxx 50 30.5 % · DAX 25.1 %"
+   "detalle": "11 bolsas · 0 validadas · S&P 500 17.3 % · Nasdaq 100 23.2 % · Euro Stoxx 50 30.6 % · DAX 25.3 %"
   },
   "geo.json": {
    "estado": "ok",
-   "detalle": "GPR 119.0 (p78) · 44 países · 2 pistas · 4035 valores"
+   "detalle": "GPR 119.0 (p78) · 44 países · 2 pistas · 4037 valores"
   },
   "stress.json": {
    "estado": "ok",
-   "detalle": "12 escenarios · 11 bolsas · 4099 valores · 11 divisas"
+   "detalle": "12 escenarios · 11 bolsas · 4101 valores · 11 divisas"
   },
   "prob.json": {
    "estado": "ok",
-   "detalle": "12 mercados · 0 validados · 3207 valores"
+   "detalle": "12 mercados · 0 validados · 3238 valores"
   },
   "top10.json": {
    "estado": "ok",
@@ -86,7 +83,7 @@
   },
   "news_cache.json": {
    "estado": "ok",
-   "detalle": "4375 entradas"
+   "detalle": "4376 entradas"
   },
   "sec_cache.json": {
    "estado": "ok",
@@ -101,10 +98,6 @@
    "detalle": "2 entradas"
   }
  },
- "recuperados": [
-  "score.json",
-  "sectors.json",
-  "universe.json"
- ],
+ "recuperados": [],
  "sin_recuperar": []
 }
