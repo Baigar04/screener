@@ -1525,3 +1525,7 @@ body.wsp-off .wsp>.wsp-tg{display:block;width:100%;padding:12px 0;margin:0}
 /* fase 10 · cuarentena */
 .f-dudoso{margin:8px 22px 0;padding:8px 12px;border-radius:8px;background:color-mix(in srgb,var(--warn) 14%,transparent);border:1px solid color-mix(in srgb,var(--warn) 45%,transparent);font-size:13px}
 @media (max-width:640px){.f-dudoso{margin:8px 10px 0}}
+
+/* fase 13 · cuentas ESEF */
+.esef-box{margin:12px 22px 0}
+@media (max-width:640px){.esef-box{margin:12px 10px 0}}

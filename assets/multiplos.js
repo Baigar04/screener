@@ -73,6 +73,38 @@ function historia(q, precios) {
   });
   return out;
 }
+/* historia con cuentas anuales ESEF (Europa): en cada mes, el último ejercicio ya dado de alta (y cerrado hace menos de 18 meses) */
+const A = { cierre: 0, alta: 1, v: 2, ebit: 3, bn: 4, pat: 5, act: 6, caja: 7, bpa: 8, bpa_dil: 9, acc: 10 };
+function historiaAnual(esef, precios, monedaCot) {
+  if (!esef || !esef.a || !esef.a.length || !precios || !precios.t || !precios.t.length) return null;
+  let k = 1;
+  if (esef.moneda && monedaCot && esef.moneda !== monedaCot) {
+    if (monedaCot === "GBp" && esef.moneda === "GBP") k = 0.01;   // Londres cotiza en peniques
+    else return { moneda: true };
+  }
+  const c = ajustar(precios.c), pts = puntos(precios.t, c), serie = { per: [], ps: [], pb: [] };
+  const anios = esef.a.slice().sort((x, y) => (x[A.alta] < y[A.alta] ? -1 : 1));
+  for (const [t, p0] of pts) {
+    const ya = anios.filter((x) => x[A.alta] && x[A.alta] <= t);
+    const u = ya[ya.length - 1];
+    if (!u || dias(u[A.cierre], t) > 548) continue;
+    const p = p0 * k, bpa = u[A.bpa_dil] ?? u[A.bpa], acc = u[A.acc];
+    if (bpa > 0) serie.per.push([t, p / bpa]);
+    if (acc > 0 && u[A.v] > 0) serie.ps.push([t, (p * acc) / u[A.v]]);
+    if (acc > 0 && u[A.pat] > 0) serie.pb.push([t, (p * acc) / u[A.pat]]);
+  }
+  const out = {};
+  for (const [key] of MULT) {
+    if (key === "ev_ebit") { out[key] = { n: 0, sinDeuda: true }; continue; }
+    const s = serie[key], vals = s.map((x) => x[1]);
+    if (s.length < MIN_HIST || s[s.length - 1][0] !== pts[pts.length - 1][0]) { out[key] = { n: s.length, insuficiente: true }; continue; }
+    const act = vals[vals.length - 1], pct = Math.round(percentil(vals, act));
+    out[key] = { act, min: Math.min(...vals), med: mediana(vals), max: Math.max(...vals), pct, n: s.length, lectura: lectura(pct, "su historia"), desde: s[0][0] };
+  }
+  out._anual = true;
+  return out;
+}
+
 /* sector: percentil del valor entre los de su sector con el múltiplo positivo (todas las regiones) */
 function sector(r, uni) {
   const out = {};
@@ -95,35 +127,53 @@ function html(h, s, r, esc, nf, H = window.SCR) {
     return `<div class="mu-bar" role="img" aria-label="Mínimo ${nf(x.min, 1)}, mediana ${nf(x.med, 1)}, máximo ${nf(x.max, 1)}, actual ${nf(x.act, 1)}"><i class="mu-med" style="left:${pos(x.med).toFixed(1)}%"></i><b class="mu-act ${tono(x.lectura)}" style="left:${pos(x.act).toFixed(1)}%"></b></div>`;
   };
   let hh;
-  if (!h) hh = `<div class="hint">Sin historia propia: hace falta la serie trimestral de la SEC (solo EE. UU.). Europa llega con la fase 13.</div>`;
+  if (h && h.moneda) hh = `<div class="hint">Sin historia propia: las cuentas oficiales están en otra moneda que la cotización.</div>`;
+  else if (!h) hh = `<div class="hint">Sin historia propia: hacen falta cuentas oficiales con fecha de presentación (SEC en EE. UU.; ESEF en Europa, si la empresa está cruzada).</div>`;
   else hh = `<div class="tbl-wrap"><table class="ft mu-t mu-h"><thead><tr><th></th><th>Actual</th><th>Mínimo</th><th style="min-width:140px">Rango 5 años</th><th>Máximo</th><th>Mediana</th><th>Percentil</th><th>Lectura</th></tr></thead><tbody>
     ${MULT.map(([k, t]) => { const x = h[k];
+      if (x && x.sinDeuda) return `<tr data-mu="${k}"><td>${t}</td><td colspan="7" class="hint">Sin dato: la deuda no viene etiquetada de forma estándar en las cuentas europeas</td></tr>`;
       if (!x || x.insuficiente) return `<tr data-mu="${k}"><td>${t}</td><td colspan="7" class="hint">Historia insuficiente (${x ? x.n : 0} meses con dato; hacen falta ${MIN_HIST}, también el actual)</td></tr>`;
       return `<tr data-mu="${k}"><td>${t}</td><td class="num"><b>${nf(x.act, 1)}</b></td><td class="num">${nf(x.min, 1)}</td><td>${barra(x)}</td><td class="num">${nf(x.max, 1)}</td><td class="num">${nf(x.med, 1)}</td><td class="num">${nf(x.pct, 0)}</td><td class="${tono(x.lectura)}">${esc(x.lectura)}</td></tr>`; }).join("")}</tbody></table></div>
-    <div class="method">Cálculo propio con los trimestres presentados a la SEC en cada fecha (sin mirar al futuro) y el precio de cierre de cada mes desde ${esc(H.fmtDate(Object.values(h).find((x) => x.desde)?.desde) || "—")}. Por eso puede diferir del PER de Yahoo de la tabla de arriba. Sin múltiplo los meses con beneficio, EBIT o patrimonio negativos.</div>`;
+    <div class="method">${h._anual ? "Cálculo propio con las cuentas anuales oficiales (ESEF, filings.xbrl.org) ya publicadas en cada fecha: en Europa no hay trimestres oficiales, así que el múltiplo cambia una vez al año. Acciones = beneficio atribuido / BPA básico." : "Cálculo propio con los trimestres presentados a la SEC en cada fecha"} (sin mirar al futuro) y el precio de cierre de cada mes  desde ${esc(H.fmtDate(Object.values(h).find((x) => x && x.desde)?.desde) || "—")}. Por eso puede diferir del PER de Yahoo de la tabla de arriba. Sin múltiplo los meses con beneficio, EBIT o patrimonio negativos.</div>`;
   const sh = `<div class="tbl-wrap"><table class="ft mu-t mu-s"><thead><tr><th></th><th>Actual</th><th>Mediana del sector</th><th>Percentil en el sector</th><th>Valores</th><th>Lectura</th></tr></thead><tbody>
     ${MULT_SECTOR.map(([k, t]) => { const x = s[k];
       if (x.sinDato) return `<tr data-ms="${k}"><td>${t}</td><td colspan="5" class="hint">Sin múltiplo positivo para este valor</td></tr>`;
       if (x.pocos) return `<tr data-ms="${k}"><td>${t}</td><td class="num">${nf(x.act, 1)}</td><td colspan="4" class="hint">Sector con pocos datos (${x.n} valores; hacen falta ${MIN_SECTOR})</td></tr>`;
       return `<tr data-ms="${k}"><td>${t}</td><td class="num"><b>${nf(x.act, 1)}</b></td><td class="num">${nf(x.med, 1)}</td><td class="num">${nf(x.pct, 0)}</td><td class="num">${x.n}</td><td class="${tono(x.lectura)}">${esc(x.lectura)}</td></tr>`; }).join("")}</tbody></table></div>
     <div class="method">Múltiplos de Yahoo Finance. Percentil entre los valores de ${esc(r.sector || "su sector")} de todas las regiones con el múltiplo positivo: 90 = más caro que el 90 % de su sector.</div>`;
-  const desde = h ? Object.values(h).find((x) => x.desde)?.desde || "" : "";
+  const desde = h && !h.moneda ? Object.values(h).find((x) => x && x.desde)?.desde || "" : "";
   return `<section class="fbox mu-box" data-desde="${desde}"><header><h2>Múltiplos frente a su historia y su sector</h2><span class="fbox-r">descriptivo · sin ventaja demostrada</span></header>
-    <h3 class="f-sub">Frente a su historia (5 años)</h3>${hh}<h3 class="f-sub">Frente a su sector</h3>${sh}
+    <h3 class="f-sub">Frente a su historia (5 años${h && h._anual ? ", cuentas anuales" : ""})</h3>${hh}<h3 class="f-sub">Frente a su sector</h3>${sh}
     <div class="method">Lectura: percentil 80 o más, caro; 20 o menos, barato. Que esté barato no significa que vaya a subir: no se ha examinado si comprar lo barato bate al mercado. Reglas en la hoja de la fase 9.</div></section>`;
 }
 
-async function mount(el, r, q, uni) {
+/* tabla de cuentas anuales oficiales (ESEF) */
+function cuentasESEF(e, esc, nf) {
+  if (!e || !e.a || !e.a.length) return "";
+  const m = (v) => (v == null ? "—" : nf(v / 1e6, 0));
+  const filas = e.a.slice().reverse().map((x) => `<tr><td>${esc(x[A.cierre])}</td><td class="num">${m(x[A.v])}</td><td class="num">${m(x[A.ebit])}</td><td class="num">${m(x[A.bn])}</td><td class="num">${m(x[A.pat])}</td><td class="num">${m(x[A.caja])}</td><td class="num">${x[A.bpa_dil] ?? x[A.bpa] ?? "—"}</td><td>${esc(x[A.alta] || "—")}</td><td>${x[11] ? `<a href="https://filings.xbrl.org${esc(x[11])}" target="_blank" rel="noopener">informe</a>` : ""}</td></tr>`).join("");
+  return `<section class="fbox esef-box"><header><h2>Cuentas anuales oficiales (ESEF)</h2><span class="fbox-r">${esc(e.nombre || "")} · millones de ${esc(e.moneda || "—")}</span></header>
+    <div class="tbl-wrap"><table class="ft"><thead><tr><th>Cierre</th><th>Ventas</th><th>EBIT</th><th>Beneficio atribuido</th><th>Patrimonio</th><th>Caja</th><th>BPA diluido</th><th>Publicado</th><th></th></tr></thead><tbody>${filas}</tbody></table></div>
+    <div class="method">Informe financiero anual en formato europeo ESEF, leído de filings.xbrl.org. «Publicado» es la fecha de alta en esa base (igual o posterior a la publicación real). Solo hechos sin desglose; si un dato no supera los controles de cordura, se omite.</div></section>`;
+}
+let ESEF = null;
+function cargarESEF() {
+  if (!ESEF) ESEF = fetch("data/esef.json?v=" + (window.SCR?.ver || "")).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  return ESEF;
+}
+
+async function mount(el, r, q, uni, esef) {
   const H = window.SCR;
   let precios = null;
-  try { precios = q && q.length && window.SCRChart ? await window.SCRChart.loadPrices(r.sym) : null; } catch (e) { precios = null; }
+  const hay = (q && q.length) || (esef && esef.a && esef.a.length);
+  try { precios = hay && window.SCRChart ? await window.SCRChart.loadPrices(r.sym) : null; } catch (e) { precios = null; }
   if (!el.isConnected) return;
   let h = null;
-  try { h = historia(q, precios); } catch (e) { console.warn(e); h = null; }
+  try { h = q && q.length ? historia(q, precios) : historiaAnual(esef, precios, r.moneda); } catch (e) { console.warn(e); h = null; }
   el.innerHTML = html(h, sector(r, uni), r, H.esc, H.nf);
 }
 
-const API = { historia, sector, conocidos, multiplos, ajustar, puntos, percentil, mount, html };
+const API = { historia, historiaAnual, cuentasESEF, cargarESEF, sector, conocidos, multiplos, ajustar, puntos, percentil, mount, html };
 if (typeof window !== "undefined") window.SCRMult = API;
 if (typeof module !== "undefined") module.exports = API;
 })();

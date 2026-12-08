@@ -755,10 +755,15 @@ def multiplos_f9(pg, base):
     anios = (_dt.date.today() - _dt.date.fromisoformat(desde)).days / 365.25 if desde else 0
     check("F9: la historia de AAPL abarca al menos 4,5 años", anios >= 4.5, f"desde {desde or '—'} ({anios:.1f} años)")
     check("F9: múltiplos frente a su sector (AAPL)", len(sect) == 4 and any("sector" in x or "rango habitual" in x for x in sect) and "sin ventaja demostrada" in t, " | ".join(sect)[:220])
-    pg.goto(base + "#/empresa/SAN.MC/cuentas")
+    suizo = pg.evaluate("""fetch('data/esef.json').then(r => r.ok ? r.json() : {}).catch(() => ({})).then(d => {
+        const con = new Set(Object.keys((d && d.sim) || {}));
+        const u = SCRUni();
+        return ((u.find(r => r.sym === 'NESN.SW') || u.find(r => /\\.(SW|DE)$/.test(r.sym) && !con.has(r.sym)) || u.find(r => r.sym.includes('.') && !con.has(r.sym))) || {}).sym || ''; })""")
+    pg.goto(base + f"#/empresa/{suizo}/cuentas")
     pg.wait_for_selector(".mu-box", timeout=30000)
+    pg.wait_for_timeout(1500)
     t2 = pg.inner_text(".mu-box")
-    check("F9: fuera de EE. UU. solo sector, con aviso", "fase 13" in t2 and pg.locator(".mu-box tr[data-ms]").count() == 4, t2[:120].replace("\n", " "))
+    check("F9: sin cuentas oficiales solo sector, con aviso", "cuentas oficiales" in t2 and pg.locator(".mu-box tr[data-ms]").count() == 4, f"{suizo}: " + t2[:120].replace("\n", " "))
 
 
 def robustez_f10(pg, base):
@@ -809,6 +814,26 @@ def area_vieja(pg, base):
     h = pg.evaluate("location.hash")
     check("Mercado lleva a Mercado aunque se recuerde una sección antigua", h == "#/pulso", h)
     pg.evaluate("localStorage.removeItem('area_mercado')")
+
+
+def europa_f13(pg, base):
+    """Fase 13: un valor europeo con cuentas ESEF muestra la tabla y su historia de múltiplos anual."""
+    pg.goto(base + "#/hoy")
+    pg.wait_for_timeout(800)
+    sim = pg.evaluate("fetch('data/esef.json').then(r => r.ok ? r.json() : null).then(d => d && d.sim ? Object.keys(d.sim) : []).catch(() => [])")
+    uni = set(pg.evaluate("SCRUni().map(r => r.sym)"))
+    sim = [s for s in (sim or []) if s in uni]
+    if not sim:
+        print("INFO  F13: aún no hay esef.json con valores (primer llenado de la rama esef en curso)")
+        return
+    s = "SAN.MC" if "SAN.MC" in sim else ("ITX.MC" if "ITX.MC" in sim else sim[0])
+    pg.goto(base + f"#/empresa/{s}/cuentas")
+    pg.wait_for_selector(".mu-box", timeout=30000)
+    pg.wait_for_timeout(2000)
+    t = pg.evaluate("document.querySelector('.esef-box')?.innerText || ''")
+    filas = pg.evaluate("[...document.querySelectorAll('.mu-box tr[data-mu]')].map(r => r.innerText.replace(/\\s+/g, ' '))")
+    check(f"F13: cuentas ESEF en la ficha de {s}", "ESEF" in t and pg.locator(".esef-box tbody tr").count() >= 1, t[:120].replace("\n", " "))
+    check(f"F13: historia de múltiplos anual de {s}", len(filas) == 4 and any("historia" in x or "rango habitual" in x or "insuficiente" in x for x in filas), " | ".join(filas)[:200])
 
 
 def anchos(pg, base):
@@ -909,7 +934,7 @@ def main():
         errs = []
         where = ["inicio"]
         pg.on("pageerror", lambda e: errs.append(f"{where[0]}: {e}"))
-        for fn in (fichas, navegacion, movil, fase2, tanda2, fase5, fase6, fase7, fase9, diseno1, diseno3, ranking, grafico, riesgo, geopolitica, escenarios, r1, r2, r3, r4, radar, contagio, ra4, fuentes, interfaz_f4, interfaz_f5, riesgo_f6, anchos, cartera_n, multiplos_f9, robustez_f10, area_vieja):
+        for fn in (fichas, navegacion, movil, fase2, tanda2, fase5, fase6, fase7, fase9, diseno1, diseno3, ranking, grafico, riesgo, geopolitica, escenarios, r1, r2, r3, r4, radar, contagio, ra4, fuentes, interfaz_f4, interfaz_f5, riesgo_f6, anchos, cartera_n, multiplos_f9, robustez_f10, area_vieja, europa_f13):
             try:
                 fn(pg, base)
             except Exception as e:  # noqa: BLE001

@@ -608,6 +608,7 @@ function secValoracion(c) {
     ${box("Mercado y analistas", `<div class="kv-grid">${[["mcap", "Capitalización", k.big(r.mcap, r.moneda)], ["div", "Dividendo", k.pct(r.div)], ["per_fwd", "PER previsto", nf(r.per_fwd, 1)],
       ["precio_objetivo", "Precio objetivo medio", r.precio_objetivo ? `${nf(r.precio_objetivo, 2)} <span class="hint">${k.spct(up)}</span>` : "—"], ["n_analistas", "Analistas", r.n_analistas ?? "—"], ["r1a", "Rent. 1 año", k.spct(r.r1a)]]
       .map(([key, t, v]) => `<div class="kvc"><span${k.tip(key)}>${t}</span><b class="num">${v}</b></div>`).join("")}</div><div class="method">El precio objetivo es la media de los analistas que recoge Yahoo: referencia, no estimación propia.</div>`)}</div>
+    ${window.SCRMult && !c.us ? `<div id="fesef"></div>` : ""}
     ${window.SCRMult ? `<div id="fmult"><div class="skel" style="height:220px"></div></div>` : ""}
     ${window.SCRTesis ? `<div id="ftesis"></div>` : ""}`;
 }
@@ -1032,7 +1033,16 @@ function after(F) {
   if (F.tab === "grafico") K().mountChart(F.sym);
   if (F.tab === "movimientos") K().mountNews(F.sym);
   if (F.tab === "informe" || F.tab === "evidencia" || !F.tab) mountCatal(F.sym);
-  if (F.tab === "cuentas" && window.SCRMult) { const el = document.getElementById("fmult"); if (el) window.SCRMult.mount(el, c.r, c.us ? c.q : null, K().E.uni.filas); }
+  if (F.tab === "cuentas" && window.SCRMult) {
+    const el = document.getElementById("fmult");
+    if (el && c.us) window.SCRMult.mount(el, c.r, c.q, K().E.uni.filas);
+    else if (el) window.SCRMult.cargarESEF().then((E) => {   // fase 13: Europa con cuentas ESEF
+      const e = E && E.sim ? E.sim[c.r.sym] : null;
+      const box = document.getElementById("fesef");
+      if (box && e) box.innerHTML = window.SCRMult.cuentasESEF(e, esc, nf);
+      if (el.isConnected) window.SCRMult.mount(el, c.r, null, K().E.uni.filas, e);
+    });
+  }
   if (F.tab === "cuentas" && window.SCRTesis) { const el = document.getElementById("ftesis"); if (el) window.SCRTesis.mount(el, c.r, c.d, { uni: K().E.uni.filas, fact: K().E.sc?.factores?.[F.sym] }); }
 }
 function title(sym) { return row(sym)?.nombre || sym; }
