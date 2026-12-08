@@ -107,7 +107,8 @@ function html(h, s, r, esc, nf, H = window.SCR) {
       if (x.pocos) return `<tr data-ms="${k}"><td>${t}</td><td class="num">${nf(x.act, 1)}</td><td colspan="4" class="hint">Sector con pocos datos (${x.n} valores; hacen falta ${MIN_SECTOR})</td></tr>`;
       return `<tr data-ms="${k}"><td>${t}</td><td class="num"><b>${nf(x.act, 1)}</b></td><td class="num">${nf(x.med, 1)}</td><td class="num">${nf(x.pct, 0)}</td><td class="num">${x.n}</td><td class="${tono(x.lectura)}">${esc(x.lectura)}</td></tr>`; }).join("")}</tbody></table></div>
     <div class="method">Múltiplos de Yahoo Finance. Percentil entre los valores de ${esc(r.sector || "su sector")} de todas las regiones con el múltiplo positivo: 90 = más caro que el 90 % de su sector.</div>`;
-  return `<section class="fbox mu-box"><header><h2>Múltiplos frente a su historia y su sector</h2><span class="fbox-r">descriptivo · sin ventaja demostrada</span></header>
+  const desde = h ? Object.values(h).find((x) => x.desde)?.desde || "" : "";
+  return `<section class="fbox mu-box" data-desde="${desde}"><header><h2>Múltiplos frente a su historia y su sector</h2><span class="fbox-r">descriptivo · sin ventaja demostrada</span></header>
     <h3 class="f-sub">Frente a su historia (5 años)</h3>${hh}<h3 class="f-sub">Frente a su sector</h3>${sh}
     <div class="method">Lectura: percentil 80 o más, caro; 20 o menos, barato. Que esté barato no significa que vaya a subir: no se ha examinado si comprar lo barato bate al mercado. Reglas en la hoja de la fase 9.</div></section>`;
 }

@@ -1034,10 +1034,10 @@ def main():
                        else "Asia" if (s.endswith(ASIA_SUFFIX) or r.get("pais") in ASIA_PAISES)
                        else "EE. UU." if (r.get("pais") == "United States" or "." not in s) else "Europa")
         detail = {"sym": s, "anual": f.get("anual", {}), "desc": f.get("desc"), "web": f.get("web")}
-        if s in SECD:   # cuentas de la SEC para la ficha (EE. UU.): 12 trimestres y 6 ejercicios con su fecha de presentación
+        if s in SECD:   # cuentas de la SEC para la ficha (EE. UU.): 24 trimestres (6 años, para la historia de múltiplos de la fase 9) y 6 ejercicios
             e = SECD[s]
             detail["sec"] = {"cik": e.get("cik"), "act": e.get("act"), "v": e.get("v"), "nq": len(e.get("q") or []), "nfy": len(e.get("fy") or []),
-                             "q": split_adjust((e.get("q") or [])[-12:], SPLITS.get(s, [])), "fy": split_adjust_fy((e.get("fy") or [])[-6:], SPLITS.get(s, [])),
+                             "q": split_adjust((e.get("q") or [])[-24:], SPLITS.get(s, [])), "fy": split_adjust_fy((e.get("fy") or [])[-6:], SPLITS.get(s, [])),
                              "splits": SPLITS.get(s, [])}
         if YQ.get(s):
             detail["yq"] = YQ[s]

@@ -750,6 +750,10 @@ def multiplos_f9(pg, base):
     sect = pg.evaluate("[...document.querySelectorAll('.mu-box tr[data-ms]')].map(r => r.innerText.replace(/\\s+/g, ' '))")
     con_lectura = sum(1 for x in hist if "historia" in x or "rango habitual" in x)
     check("F9: múltiplos frente a historia (AAPL)", len(hist) == 4 and con_lectura >= 2 and pg.locator(".mu-box .mu-bar").count() >= 2, " | ".join(hist)[:220])
+    desde = pg.get_attribute(".mu-box", "data-desde") or ""
+    import datetime as _dt
+    anios = (_dt.date.today() - _dt.date.fromisoformat(desde)).days / 365.25 if desde else 0
+    check("F9: la historia de AAPL abarca al menos 4,5 años", anios >= 4.5, f"desde {desde or '—'} ({anios:.1f} años)")
     check("F9: múltiplos frente a su sector (AAPL)", len(sect) == 4 and any("sector" in x or "rango habitual" in x for x in sect) and "sin ventaja demostrada" in t, " | ".join(sect)[:220])
     pg.goto(base + "#/empresa/SAN.MC/cuentas")
     pg.wait_for_selector(".mu-box", timeout=30000)
