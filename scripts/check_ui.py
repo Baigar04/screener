@@ -789,6 +789,15 @@ def robustez_f10(pg, base):
     pg.evaluate("(() => { const r = SCRUni().find(x => x.sym === 'AAPL'); delete r.dudoso; })()")
 
 
+def usabilidad_info(pg, base):
+    """Fase 11: las 5 tareas de usabilidad con los datos reales; solo informa (no bloquea la publicación)."""
+    import usabilidad
+    pg.set_viewport_size({"width": 1280, "height": 900})
+    for x in usabilidad.medir(pg, base):
+        print(f"USABILIDAD {x['tarea']} · {x['clics']} clics · {x['teclas']} teclas · {x['tiempo_s']} s · primera pantalla {x['respuesta_en_primera_pantalla']} · {x['atasco'] or 'sin atasco'} · {x['respuesta'][:90]}")
+    pg.set_viewport_size({"width": 1366, "height": 900})
+
+
 def anchos(pg, base):
     """Entre 641 y 1180 px (portátiles, ventana partida) el contenido debe tener anchura y el gráfico dibujarse."""
     for w in (1024, 800):
@@ -892,6 +901,10 @@ def main():
                 fn(pg, base)
             except Exception as e:  # noqa: BLE001
                 check(fn.__name__, False, str(e)[:200])
+        try:
+            usabilidad_info(pg, base)
+        except Exception as e:  # noqa: BLE001
+            print(f"USABILIDAD no se pudo medir: {str(e)[:200]}")
         for v in AREAS:
             where[0] = v
             pg.goto(base + "#/" + v)
