@@ -1,7 +1,7 @@
 """Fase 13a · cuentas anuales oficiales de los valores europeos (ESEF, filings.xbrl.org).
 Reglas fijadas antes en «claude/europa-f13-reglas.md».
 
-Entrada: data/universe.json (valores europeos), caché data/esef_cache.json (de la web publicada).
+Entrada: data/universe.json (valores europeos), caché data/esef_cache.json (de la rama «esef»).
 Salida: data/esef.json {"generado", "cruce": {país: [cruzados, en el universo]}, "sim": {SYM: {"lei", "nombre", "moneda", "a": [[cierre, alta, v, ebit, bn, pat, act, caja, bpa, bpa_dil, acc, informe], …]}}}
         data/esef_cache.json (incremental).
 """
@@ -198,8 +198,8 @@ def listar(cache, pais, limite_paginas=80):
 def main():
     t0 = time.time()
     os.makedirs(DATA, exist_ok=True)
-    try:
-        cache = json.loads(urllib.request.urlopen(urllib.request.Request(SITE + "data/esef_cache.json", headers={"User-Agent": UA}), timeout=60).read())
+    try:   # caché de la rama esef (la copia el flujo esef.yml en data/)
+        cache = json.load(open(os.path.join(DATA, "esef_cache.json")))
     except Exception:  # noqa: BLE001
         cache = {}
     cache.setdefault("filings", {})
@@ -208,6 +208,9 @@ def main():
     eu = [r for r in U if "." in r["sym"] and r["sym"].rsplit(".", 1)[-1] in PAIS]
     paises = sorted({PAIS[r["sym"].rsplit(".", 1)[-1]] for r in eu})
     for p in paises:
+        if (time.time() - t0) / 60 > MAX_MIN * 0.6:
+            log(f"{p}: sin tiempo para listar (se sigue en la próxima ejecución)")
+            continue
         n = listar(cache, p)
         log(f"{p}: {n} presentaciones nuevas")
     ents = {lei: tuple(v) for lei, v in cache["entidades"].items()}

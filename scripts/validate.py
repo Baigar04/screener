@@ -55,7 +55,7 @@ def parse_dt(s):
     return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
 
 
-def check_generado(d, name):
+def check_generado(d, name, max_days=MAX_AGE_DAYS):
     check(isinstance(d, dict), f"{name}: no es un objeto JSON")
     check("generado" in d, f"{name}: falta «generado»")
     try:
@@ -63,7 +63,7 @@ def check_generado(d, name):
     except Exception:  # noqa: BLE001
         raise Invalid(f"{name}: «generado» no es una fecha ISO ({d['generado']!r})") from None
     check(g <= now() + timedelta(hours=1), f"{name}: «generado» está en el futuro ({d['generado']})")
-    check(now() - g <= timedelta(days=MAX_AGE_DAYS), f"{name}: «generado» tiene más de {MAX_AGE_DAYS} días ({d['generado']})")
+    check(now() - g <= timedelta(days=max_days), f"{name}: «generado» tiene más de {max_days} días ({d['generado']})")
     return g
 
 
@@ -421,6 +421,24 @@ def v_dict(name, min_ratio=True):
     return f
 
 
+def v_esef(d, prev):
+    """Fase 13: cuentas anuales ESEF por valor europeo."""
+    check_generado(d, "esef.json", max_days=10)   # se actualiza cada semana
+    S = d.get("sim")
+    check(isinstance(S, dict), "esef.json: sin «sim»")
+    for s, x in S.items():
+        A = x.get("a")
+        check(isinstance(A, list) and A, f"esef.json: {s} sin ejercicios")
+        for a in A:
+            check(isinstance(a, list) and len(a) == 12, f"esef.json: {s} ejercicio con formato inesperado")
+            check(isinstance(a[0], str) and isinstance(a[1], str) and (a[1] == "" or a[1] >= a[0][:10]), f"esef.json: {s} fecha de alta anterior al cierre")
+            for v in a[2:11]:
+                check(v is None or finite(v), f"esef.json: {s} cifra no numérica")
+    if prev and prev.get("sim"):
+        check(len(S) >= 0.8 * len(prev["sim"]), f"esef.json: {len(S)} valores frente a {len(prev['sim'])} publicados")
+    return f"{len(S)} valores europeos con cuentas ESEF · pendientes {d.get('pendientes', 0)}"
+
+
 RULES = {
     "macro.json": v_macro,
     "universe.json": v_universe,
@@ -439,6 +457,7 @@ RULES = {
     "red.json": v_red,
     "fuentes.json": v_fuentes,
     "estrategia.json": v_estrategia,
+    "esef.json": v_esef,
     "smart.json": v_smart,
     "lab.json": v_lab,
     "fund_cache.json": v_dict("fund_cache.json"),

@@ -142,3 +142,21 @@ def test_demasiados_valores_rotos_rechaza_el_fichero(dirs):
     (data / "universe.json").write_text(json.dumps(_uni_con_malos(1000, [(i, "rsi", 140) for i in range(6)])))   # 0,6 % > 0,5 %
     rc, rep = run(data)
     assert rc == 0 and "universe.json" in rep["recuperados"]
+
+
+# --- fase 13: esef.json ---
+def _esef(n=3):
+    a = ["2025-12-31", "2026-03-01", 1000.0, 100.0, 80.0, 500.0, 2000.0, 50.0, 1.6, 1.58, 50.0, "/x"]
+    return {"generado": datetime.now(timezone.utc).isoformat(), "sim": {f"E{i}.MC": {"lei": "L", "nombre": "n", "moneda": "EUR", "a": [a]} for i in range(n)}}
+
+
+def test_esef_valido_y_alta_antes_del_cierre(dirs):
+    data, _ = dirs
+    (data / "esef.json").write_text(json.dumps(_esef()))
+    rc, rep = run(data)
+    assert rep["ficheros"]["esef.json"]["estado"] == "ok"
+    malo = _esef()
+    malo["sim"]["E0.MC"]["a"][0][1] = "2025-06-01"
+    (data / "esef.json").write_text(json.dumps(malo))
+    rc, rep = run(data)
+    assert "esef.json" in rep["recuperados"] or rep["ficheros"]["esef.json"]["estado"] != "ok"

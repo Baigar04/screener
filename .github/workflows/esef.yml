@@ -1,0 +1,44 @@
+name: Cuentas europeas ESEF (fase 13)
+# Lee las cuentas anuales oficiales de los valores europeos (filings.xbrl.org) y las guarda en la rama «esef».
+# La publicación diaria copia esef.json de esa rama. Semanal, más manual.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 3 * * 0"
+permissions:
+  contents: write
+concurrency:
+  group: esef
+  cancel-in-progress: false
+jobs:
+  esef:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Recuperar la rama esef y el universo publicado
+        run: |
+          mkdir -p data esef
+          if git fetch -q --depth=1 origin esef 2>/dev/null; then git --work-tree=esef checkout FETCH_HEAD -- . 2>/dev/null || true; fi
+          [ -f esef/esef_cache.json ] && cp esef/esef_cache.json data/ || true
+          curl -fsSL "https://baigar04.github.io/screener/data/universe.json" -o data/universe.json
+          ls -la esef data
+      - name: Leer cuentas ESEF
+        env:
+          ESEF_MAX: "100000"
+          ESEF_MIN: "270"
+        run: python scripts/fetch_esef.py
+      - name: Guardar en la rama esef
+        run: |
+          cp data/esef.json data/esef_cache.json esef/
+          ( cd esef && rm -rf .git && git init -q && git checkout -q -b esef
+            git remote add origin "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git"
+            printf "# Cuentas anuales ESEF (fase 13)\n\nGenerado por .github/workflows/esef.yml con scripts/fetch_esef.py. Reglas: claude/europa-f13-reglas.md.\n" > LEEME.md
+            git add -A
+            git -c user.name="github-actions[bot]" -c user.email="41898729+github-actions[bot]@users.noreply.github.com" commit -q -m "ESEF $(date -u +%FT%H:%M)"
+            git push -q -f origin esef )
