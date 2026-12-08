@@ -97,6 +97,39 @@ def v_macro(d, prev):
     return f"{len(ok)}/{len(S)} series al día"
 
 
+MAX_CUARENTENA = 0.005   # fase 10: más del 0,5 % de valores con datos rotos = fallo general → se rechaza el fichero
+
+
+def fila_universe(r, g):
+    """Comprueba un valor; devuelve {campo: motivo} con los campos rotos (fase 10, cuarentena)."""
+    malos = {}
+    px = r.get("precio")
+    if not (px is None or (finite(px) and px > 0)):
+        malos["precio"] = f"precio no válido ({px!r})"
+    for k, lim in (("mcap", 1e16), ("mcap_usd", 1e14), ("acciones", 1e14)):   # mcap en moneda local: wones y yenes llegan a 10^15
+        v = r.get(k)
+        if not (v is None or (finite(v) and 0 <= v < lim)):
+            malos[k] = f"{k} fuera de rango ({v!r})"
+    for k in ("per", "pb", "ev_ebitda", "roe", "margen_op", "crec_ventas", "r1d", "r1m", "r3m", "r6m", "r1a", "sma50", "sma200", "deuda_neta_ebitda"):
+        if not num_or_none(r.get(k)):
+            malos[k] = f"{k} no numérico ({r.get(k)!r})"
+    v = r.get("rsi")
+    if not (v is None or (finite(v) and 0 <= v <= 100)):
+        malos["rsi"] = f"RSI fuera de 0-100 ({v!r})"
+    v = r.get("vol3m")
+    if not (v is None or (finite(v) and 0 <= v <= 1000)):
+        malos["vol3m"] = f"volatilidad fuera de rango ({v!r})"
+    m = r.get("moneda")
+    if not (m is None or (isinstance(m, str) and (CURRENCY.match(m) or m in CURRENCY_MINOR))):
+        malos["moneda"] = f"moneda no válida ({m!r})"
+    if px is not None and "precio" not in malos:
+        try:
+            check_date(r.get("fecha_precio"), "fecha_precio", g)
+        except Invalid as e:
+            malos["fecha_precio"] = str(e)
+    return malos
+
+
 def v_universe(d, prev):
     g = check_generado(d, "universe.json")
     F = d.get("filas")
@@ -106,31 +139,37 @@ def v_universe(d, prev):
     check(len(set(syms)) == len(syms), "universe.json: símbolos duplicados")
     if prev:
         check_ratio(len(F), len(prev.get("filas") or []), "universe.json")
+    cuarentena = {}
+    for r in F:
+        malos = fila_universe(r, g)
+        if malos:
+            cuarentena[r["sym"]] = malos
+    check(len(cuarentena) <= MAX_CUARENTENA * len(F),
+          f"universe.json: {len(cuarentena)} valores con datos rotos (más del {MAX_CUARENTENA:.1%}; p. ej. "
+          + "; ".join(f"{s}: {', '.join(m.values())}" for s, m in list(cuarentena.items())[:3]) + ")")
+    for r in F:   # cuarentena: se quita el dato roto y se marca el valor
+        malos = cuarentena.get(r["sym"])
+        if not malos:
+            continue
+        campos = set(malos)
+        if campos & {"precio", "fecha_precio"}:
+            campos |= {"precio", "fecha_precio"}
+        for k in campos:
+            r[k] = None
+        r["dudoso"] = sorted(campos)
+    if cuarentena:
+        d["cuarentena"] = {s: "; ".join(m.values()) for s, m in cuarentena.items()}
     fresh = with_px = 0
     for r in F:
-        s = r["sym"]
         px = r.get("precio")
-        check(px is None or (finite(px) and px > 0), f"universe.json: {s} con precio no válido ({px!r})")
-        for k, lim in (("mcap", 1e16), ("mcap_usd", 1e14), ("acciones", 1e14)):   # mcap en moneda local: wones y yenes llegan a 10^15
-            v = r.get(k)
-            check(v is None or (finite(v) and 0 <= v < lim), f"universe.json: {s} con {k} fuera de rango ({v!r})")
-        for k in ("per", "pb", "ev_ebitda", "roe", "margen_op", "crec_ventas", "r1d", "r1m", "r3m", "r6m", "r1a", "sma50", "sma200", "deuda_neta_ebitda"):
-            check(num_or_none(r.get(k)), f"universe.json: {s} con {k} no numérico ({r.get(k)!r})")
-        v = r.get("rsi")
-        check(v is None or (finite(v) and 0 <= v <= 100), f"universe.json: {s} con RSI fuera de 0-100 ({v!r})")
-        v = r.get("vol3m")
-        check(v is None or (finite(v) and 0 <= v <= 1000), f"universe.json: {s} con volatilidad fuera de rango ({v!r})")
-        m = r.get("moneda")
-        check(m is None or (isinstance(m, str) and (CURRENCY.match(m) or m in CURRENCY_MINOR)), f"universe.json: {s} con moneda no válida ({m!r})")
         if px is not None:
             with_px += 1
-            fp = r.get("fecha_precio")
-            check_date(fp, f"universe.json: {s} fecha_precio", g)
-            if (g.date() - datetime.fromisoformat(fp[:10]).date()).days <= PRICE_STALE_DAYS:
+            if (g.date() - datetime.fromisoformat(r["fecha_precio"][:10]).date()).days <= PRICE_STALE_DAYS:
                 fresh += 1
     check(with_px > 0, "universe.json: ningún valor con precio")
     check(fresh >= MIN_FRESH_SHARE * with_px, f"universe.json: solo {fresh} de {with_px} precios con menos de {PRICE_STALE_DAYS} días")
-    return f"{len(F)} valores · {fresh}/{with_px} precios al día"
+    extra = f" · en cuarentena {len(cuarentena)}: " + ", ".join(f"{s} ({m})" for s, m in d["cuarentena"].items()) if cuarentena else ""
+    return f"{len(F)} valores · {fresh}/{with_px} precios al día{extra}"
 
 
 def v_sectors(d, prev):
@@ -456,6 +495,9 @@ def main():
             prev = prev_of(name)[1]
             msg = rule(d, prev if isinstance(prev, dict) else None)
             report[name] = {"estado": "ok", "detalle": msg}
+            if d.get("cuarentena"):   # fase 10: se publica sin los datos rotos de esos valores
+                json.dump(d, open(p, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
+                report[name]["cuarentena"] = d["cuarentena"]
             print(f"OK   {name}: {msg}", flush=True)
         except Invalid as e:
             report[name] = {"estado": "no válido", "motivo": str(e)}

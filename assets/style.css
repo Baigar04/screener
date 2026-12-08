@@ -1521,3 +1521,7 @@ body.wsp-off .wsp>.wsp-tg{display:block;width:100%;padding:12px 0;margin:0}
 .mu-bar .mu-act{position:absolute;top:-3px;width:14px;height:14px;border-radius:50%;background:var(--accent);transform:translateX(-7px);border:2px solid var(--surface)}
 .mu-bar .mu-act.pos{background:var(--pos)}.mu-bar .mu-act.neg{background:var(--neg)}
 @media (max-width:640px){.mu-box{margin:12px 10px 0}.mu-t td:last-child{white-space:normal;min-width:84px}.mu-h th:nth-child(4){min-width:90px!important}.mu-t td,.mu-t th{padding-left:6px;padding-right:6px}.mu-h th:is(:nth-child(3),:nth-child(5),:nth-child(6),:nth-child(7)),.mu-h td:is(:nth-child(3),:nth-child(5),:nth-child(6),:nth-child(7)),.mu-s th:is(:nth-child(3),:nth-child(5)),.mu-s td:is(:nth-child(3),:nth-child(5)){display:none}.mu-h td[colspan],.mu-s td[colspan]{display:table-cell}}
+
+/* fase 10 · cuarentena */
+.f-dudoso{margin:8px 22px 0;padding:8px 12px;border-radius:8px;background:color-mix(in srgb,var(--warn) 14%,transparent);border:1px solid color-mix(in srgb,var(--warn) 45%,transparent);font-size:13px}
+@media (max-width:640px){.f-dudoso{margin:8px 10px 0}}

@@ -1023,7 +1023,9 @@ function render(F) {
   try { html = body(c); } catch (e) { console.error(e); html = `<div class="err-box">No se pudo dibujar este apartado: ${esc(e.message)}</div>`; }
   const FUND = window.SCRFund || [];
   const sub = FUND.some((x) => x[0] === F.tab) ? `<nav class="chips fp-sub" aria-label="Fundamentos">${FUND.map(([k, t]) => `<button class="chip${F.tab === k ? " on" : ""}" data-fsec="${k}" aria-current="${F.tab === k ? "page" : "false"}">${t}</button>`).join("")}</nav>` : "";
-  return `<div class="fp" data-sec="${esc(F.tab)}">${head(c)}${sub}<div class="fp-body">${html}</div></div>`;
+  const NOMBRE_CAMPO = { precio: "precio", fecha_precio: "fecha del precio", vol3m: "volatilidad", rsi: "RSI", mcap: "capitalización", mcap_usd: "capitalización", acciones: "acciones", moneda: "moneda" };
+  const dud = Array.isArray(c.r.dudoso) && c.r.dudoso.length ? `<div class="f-dudoso" role="note">Dato quitado hoy por estar fuera de rango: ${esc([...new Set(c.r.dudoso.map((k) => NOMBRE_CAMPO[k] || k))].join(", "))}. El resto de la ficha usa los datos válidos.</div>` : "";
+  return `<div class="fp" data-sec="${esc(F.tab)}">${head(c)}${dud}${sub}<div class="fp-body">${html}</div></div>`;
 }
 function after(F) {
   const c = ctx(F.sym); if (!c || !c.d) return;

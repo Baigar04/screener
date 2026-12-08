@@ -207,6 +207,8 @@ def main():
         r["revisar"] = r["fallos"] >= 3
         out.append(r)
         log(f"{f['nivel']} {f['tipo']:8} {f['nombre'][:38]:38} {r['estado']:12} último {r.get('ultimo')} · {len(r['items'])} piezas en 30 días")
+        if r["items"]:   # fase 10: el título deja comprobar que el canal es el que dice ser (Bloomberg Television apuntaba a otro)
+            log(f"      último título: {str(r['items'][0][1])[:90]}")
         time.sleep(0.4)
     vs = {"general": video_semana(out)}
     for s in SECTORES[1:]:

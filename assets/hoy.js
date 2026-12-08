@@ -31,6 +31,8 @@ function dataStatus() {
   if (V) {
     const bad = Object.entries(V.ficheros || {}).filter(([, x]) => x.estado === "no válido");
     items.push(bad.length ? `<span class="stale-txt" data-tip="${esc(bad.map(([k, x]) => `${k}: ${x.motivo}`).join(" · "))}">${bad.length} fichero(s) no pasaron la validación: se muestra su última versión buena</span>` : "validación correcta");
+    const cua = V.ficheros?.["universe.json"]?.cuarentena;
+    if (cua && Object.keys(cua).length) items.push(`<span class="stale-txt hoy-cua" data-tip="${esc(Object.entries(cua).map(([k, m]) => `${k}: ${m}`).join(" · "))}">${Object.keys(cua).length} valor(es) con un dato fuera de rango: se ha quitado ese dato (${esc(Object.keys(cua).slice(0, 5).join(", "))})</span>`);
   }
   if (D?.errores?.length) items.push(`<span class="stale-txt">${D.errores.length} fuente(s) macro con error</span>`);
   return `<div class="hoy-status">${items.join(" · ")}</div>`;

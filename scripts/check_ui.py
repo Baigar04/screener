@@ -761,6 +761,34 @@ def multiplos_f9(pg, base):
     check("F9: fuera de EE. UU. solo sector, con aviso", "fase 13" in t2 and pg.locator(".mu-box tr[data-ms]").count() == 4, t2[:120].replace("\n", " "))
 
 
+def robustez_f10(pg, base):
+    """Fase 10: un valor en cuarentena se anuncia en Hoy y en su ficha."""
+    import json as _json
+
+    def falsa(route):
+        r = route.fetch()
+        try:
+            d = r.json()
+        except Exception:  # noqa: BLE001
+            d = {"ficheros": {}}
+        d.setdefault("ficheros", {}).setdefault("universe.json", {"estado": "ok"})["cuarentena"] = {"AGXI": "volatilidad fuera de rango (1140.8)"}
+        route.fulfill(response=r, body=_json.dumps(d), headers={**r.headers, "content-type": "application/json"})
+
+    pg.route("**/data/validacion.json*", falsa)
+    pg.goto(base + "#/hoy")
+    pg.reload()
+    pg.wait_for_timeout(2500)
+    t = pg.evaluate("document.querySelector('.hoy-cua')?.innerText || ''")
+    check("F10: Hoy avisa de los valores en cuarentena", "AGXI" in t and "fuera de rango" in t, t[:120])
+    pg.unroute("**/data/validacion.json*")
+    pg.evaluate("(() => { const r = SCRUni().find(x => x.sym === 'AAPL'); r.dudoso = ['vol3m']; })()")
+    pg.evaluate("location.hash = '#/empresa/AAPL/decision'")
+    pg.wait_for_timeout(1500)
+    t2 = pg.evaluate("document.querySelector('.f-dudoso')?.innerText || ''")
+    check("F10: la ficha avisa del dato quitado", "volatilidad" in t2, t2[:120])
+    pg.evaluate("(() => { const r = SCRUni().find(x => x.sym === 'AAPL'); delete r.dudoso; })()")
+
+
 def anchos(pg, base):
     """Entre 641 y 1180 px (portátiles, ventana partida) el contenido debe tener anchura y el gráfico dibujarse."""
     for w in (1024, 800):
@@ -859,7 +887,7 @@ def main():
         errs = []
         where = ["inicio"]
         pg.on("pageerror", lambda e: errs.append(f"{where[0]}: {e}"))
-        for fn in (fichas, navegacion, movil, fase2, tanda2, fase5, fase6, fase7, fase9, diseno1, diseno3, ranking, grafico, riesgo, geopolitica, escenarios, r1, r2, r3, r4, radar, contagio, ra4, fuentes, interfaz_f4, interfaz_f5, riesgo_f6, anchos, cartera_n, multiplos_f9):
+        for fn in (fichas, navegacion, movil, fase2, tanda2, fase5, fase6, fase7, fase9, diseno1, diseno3, ranking, grafico, riesgo, geopolitica, escenarios, r1, r2, r3, r4, radar, contagio, ra4, fuentes, interfaz_f4, interfaz_f5, riesgo_f6, anchos, cartera_n, multiplos_f9, robustez_f10):
             try:
                 fn(pg, base)
             except Exception as e:  # noqa: BLE001

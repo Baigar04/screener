@@ -107,3 +107,38 @@ def test_fichero_nuevo_sin_version_previa_es_valido(dirs):
     (prev / "score.json").unlink()
     rc, rep = run(data)
     assert rc == 0 and rep["ficheros"]["score.json"]["estado"] == "ok"
+
+
+# --- fase 10: cuarentena por valor ---
+def _uni_con_malos(n, malos):
+    u = universe(n)
+    for i, campo, valor in malos:
+        u["filas"][i][campo] = valor
+    return u
+
+
+def test_un_valor_roto_no_bloquea_el_universo(dirs):
+    data, _ = dirs
+    (data / "universe.json").write_text(json.dumps(_uni_con_malos(1000, [(7, "vol3m", 1140.8)])))
+    rc, rep = run(data)
+    assert rc == 0 and "universe.json" not in rep["recuperados"]
+    u = json.loads((data / "universe.json").read_text())
+    f = {r["sym"]: r for r in u["filas"]}
+    assert f["S7"]["vol3m"] is None and f["S7"]["dudoso"] == ["vol3m"] and f["S7"]["precio"] == 17.0
+    assert "S7" in u["cuarentena"] and "S7" in rep["ficheros"]["universe.json"]["cuarentena"]
+    assert "dudoso" not in f["S8"]
+
+
+def test_precio_roto_quita_precio_y_fecha(dirs):
+    data, _ = dirs
+    (data / "universe.json").write_text(json.dumps(_uni_con_malos(1000, [(3, "precio", -5)])))
+    rc, _ = run(data)
+    r = {x["sym"]: x for x in json.loads((data / "universe.json").read_text())["filas"]}["S3"]
+    assert rc == 0 and r["precio"] is None and r["fecha_precio"] is None and r["dudoso"] == ["fecha_precio", "precio"]
+
+
+def test_demasiados_valores_rotos_rechaza_el_fichero(dirs):
+    data, _ = dirs
+    (data / "universe.json").write_text(json.dumps(_uni_con_malos(1000, [(i, "rsi", 140) for i in range(6)])))   # 0,6 % > 0,5 %
+    rc, rep = run(data)
+    assert rc == 0 and "universe.json" in rep["recuperados"]
