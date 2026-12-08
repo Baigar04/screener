@@ -461,7 +461,7 @@ document.addEventListener("click", (e) => {
   let b;
   if (t.closest("#gear")) { const d = $("#settings"); d.classList.toggle("open"); $("#gear").setAttribute("aria-expanded", d.classList.contains("open")); return; }
   if (!t.closest("#settings")) $("#settings")?.classList.remove("open");
-  if ((b = t.closest("[data-area]"))) { const a = AREAS.find((x) => x[0] === b.dataset.area); go(a[2].includes(S.view) ? S.view : store.get("area_" + a[0], a[2][0])); return; }
+  if ((b = t.closest("[data-area]"))) { const a = AREAS.find((x) => x[0] === b.dataset.area); const ult = store.get("area_" + a[0], a[2][0]); go(a[2].includes(S.view) ? S.view : a[2].includes(ult) ? ult : a[2][0]); return; }   // la última sección guardada solo vale si sigue siendo de esa área (antes de la fase 5 Riesgo estaba en Mercado)
   if ((b = t.closest("[data-sub]"))) { go(b.dataset.sub); return; }
   if ((b = t.closest("[data-fsec]")) && S.ficha) { openFicha(S.ficha.sym, b.dataset.fsec); return; }
   if ((b = t.closest("[data-ampreg]"))) { S.ampRegion = b.dataset.ampreg; render(); return; }

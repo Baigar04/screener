@@ -798,6 +798,19 @@ def usabilidad_info(pg, base):
     pg.set_viewport_size({"width": 1366, "height": 900})
 
 
+def area_vieja(pg, base):
+    """Una sección recordada de antes de la fase 5 (Riesgo en Mercado) no debe sacar al usuario de Mercado."""
+    pg.goto(base + "#/hoy")
+    pg.evaluate("localStorage.setItem('area_mercado', JSON.stringify('riesgo'))")
+    pg.reload()
+    pg.wait_for_timeout(1200)
+    pg.click('[data-area="mercado"]')
+    pg.wait_for_timeout(1200)
+    h = pg.evaluate("location.hash")
+    check("Mercado lleva a Mercado aunque se recuerde una sección antigua", h == "#/pulso", h)
+    pg.evaluate("localStorage.removeItem('area_mercado')")
+
+
 def anchos(pg, base):
     """Entre 641 y 1180 px (portátiles, ventana partida) el contenido debe tener anchura y el gráfico dibujarse."""
     for w in (1024, 800):
@@ -896,7 +909,7 @@ def main():
         errs = []
         where = ["inicio"]
         pg.on("pageerror", lambda e: errs.append(f"{where[0]}: {e}"))
-        for fn in (fichas, navegacion, movil, fase2, tanda2, fase5, fase6, fase7, fase9, diseno1, diseno3, ranking, grafico, riesgo, geopolitica, escenarios, r1, r2, r3, r4, radar, contagio, ra4, fuentes, interfaz_f4, interfaz_f5, riesgo_f6, anchos, cartera_n, multiplos_f9, robustez_f10):
+        for fn in (fichas, navegacion, movil, fase2, tanda2, fase5, fase6, fase7, fase9, diseno1, diseno3, ranking, grafico, riesgo, geopolitica, escenarios, r1, r2, r3, r4, radar, contagio, ra4, fuentes, interfaz_f4, interfaz_f5, riesgo_f6, anchos, cartera_n, multiplos_f9, robustez_f10, area_vieja):
             try:
                 fn(pg, base)
             except Exception as e:  # noqa: BLE001
