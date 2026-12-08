@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       pasos:
-        description: "Pasos separados por comas: universo, riesgo, geo, estres, prob, muestra (datos publicados de valores de ejemplo), tipos10, top10 (con los datos publicados), radar, red, rhist (historia de la red), fuentes, sonda"
+        description: "Pasos separados por comas: universo, riesgo, geo, estres, prob, muestra (datos publicados de valores de ejemplo), tipos10, top10 (con los datos publicados), radar, red, rhist (historia de la red), fuentes, sonda, europa"
         default: "riesgo,geo,estres"
 permissions:
   contents: read
@@ -32,6 +32,10 @@ jobs:
         run: |
           mkdir -p data
           for f in universe.json amplitud.json; do curl -fsSL "https://baigar04.github.io/screener/data/$f" -o "data/$f" || true; done
+      - name: Sonda de Europa (fase 13)
+        if: contains(inputs.pasos, 'europa')
+        continue-on-error: true
+        run: python scripts/sonda_europa.py
       - name: Termómetro
         if: contains(inputs.pasos, 'riesgo')
         env:
