@@ -834,6 +834,10 @@ def europa_f13(pg, base):
     filas = pg.evaluate("[...document.querySelectorAll('.mu-box tr[data-mu]')].map(r => r.innerText.replace(/\\s+/g, ' '))")
     check(f"F13: cuentas ESEF en la ficha de {s}", "ESEF" in t and pg.locator(".esef-box tbody tr").count() >= 1, t[:120].replace("\n", " "))
     check(f"F13: historia de múltiplos anual de {s}", len(filas) == 4 and any("historia" in x or "rango habitual" in x or "insuficiente" in x for x in filas), " | ".join(filas)[:200])
+    anios = pg.evaluate(f"fetch('data/esef.json').then(r => r.json()).then(d => (d.sim['{s}'] || {{a: []}}).a.length)")
+    if anios >= 4:   # con 4 o más ejercicios ya publicados, el PER debe tener historia (24 meses o más)
+        per = next((x for x in filas if x.startswith("PER")), "")
+        check(f"F13: {s} con {anios} ejercicios tiene historia de PER", "insuficiente" not in per and ("historia" in per or "rango habitual" in per), per[:160])
 
 
 def anchos(pg, base):
