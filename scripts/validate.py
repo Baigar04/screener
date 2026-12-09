@@ -86,6 +86,10 @@ def v_macro(d, prev):
     check(len(ok) >= 1, "macro.json: ninguna serie al día")
     for s in ok:
         check(finite(s.get("valor")), f"macro.json: {s.get('id')} con valor no numérico ({s.get('valor')!r})")
+        if s.get("no_actualizada"):   # B2: dato anterior mantenido, como mucho 14 días (+1 de margen)
+            check_date(s.get("sin_actualizar_desde"), f"macro.json: {s.get('id')} sin actualizar", now())
+            check((now().date() - datetime.strptime(s["sin_actualizar_desde"][:10], "%Y-%m-%d").date()).days <= 15,
+                  f"macro.json: {s.get('id')} lleva más de 15 días sin actualizar")
         check_date(s.get("fecha_dato"), f"macro.json: {s.get('id')}", now(), fut_days=40)  # algunos datos llevan fecha de fin de periodo
     if prev:
         pok = sum(1 for s in (prev.get("series") or {}).values() if isinstance(s, dict) and s.get("estado") == "ok")

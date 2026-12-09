@@ -156,6 +156,7 @@ function chgClass(id, v) {
 function freshness(s) {
   if (!s || s.estado !== "ok") return { cls: "err", txt: "sin datos" };
   const age = daysAgo(s.fecha_dato);
+  if (s.no_actualizada) return { cls: "stale", txt: `no actualizado: la fuente falla desde el ${s.sin_actualizar_desde}`, age };   /* B2 */
   return age > (s.umbral_frescura_dias || 7) ? { cls: "stale", txt: `dato de hace ${age} días`, age } : { cls: "ok", txt: "al día", age };
 }
 

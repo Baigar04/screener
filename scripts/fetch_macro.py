@@ -21,6 +21,8 @@ NOW = datetime.now(timezone.utc)
 TODAY = NOW.date()
 OUT = os.path.join(os.path.dirname(__file__), "..", "data", "macro.json")
 ERRORS = []
+SITE = os.environ.get("SITE_URL", "https://baigar04.github.io/screener/")
+MAX_SIN_ACTUALIZAR = 14   # B2: días que se mantiene el último dato bueno de una serie caída antes de darla por perdida
 
 
 # ---------------------------------------------------------------- utilidades
@@ -489,13 +491,40 @@ def countries(imf):
 
 
 # ---------------------------------------------------------------- main
+def mantener_anteriores(series):
+    """B2 (10-dic-2026, aprobado por Borja): si una serie falla hoy y estaba bien publicada, se mantiene su último dato
+    bueno, marcado «no actualizado» con el motivo y la fecha desde la que no se actualiza, durante MAX_SIN_ACTUALIZAR días.
+    Es el mismo criterio que la cuarentena de la fase 10: un fallo de una fuente no deja sin macro a toda la web.
+    No cambia ningún valor ni entra en el régimen, que se calcula antes solo con lo descargado hoy."""
+    try:
+        prev = json.loads(http_get(SITE + "data/macro.json", tries=2)).get("series") or {}
+    except Exception as e:  # noqa: BLE001
+        print("Sin macro.json publicado para mantener series:", str(e)[:80])
+        return 0
+    n = 0
+    for k, v in series.items():
+        p = prev.get(k)
+        if v.get("estado") == "ok" or not p or p.get("estado") != "ok":
+            continue
+        desde = p.get("sin_actualizar_desde") or TODAY.isoformat()
+        if (TODAY - date.fromisoformat(desde)).days > MAX_SIN_ACTUALIZAR:
+            continue
+        series[k] = {**p, "no_actualizada": True, "sin_actualizar_desde": desde, "motivo": v.get("motivo")}
+        n += 1
+        print(f"  {k}: se mantiene el dato del {p.get('fecha_dato')} (sin actualizar desde {desde}) · {str(v.get('motivo'))[:80]}")
+    return n
+
+
 def main():
     S = build_series()
     R = regime(S)
     imf = imf_data()
+    series = {k: {kk: vv for kk, vv in v.items() if kk != "_obs"} for k, v in S.items()}
+    mantenidas = mantener_anteriores(series)
     data = {
         "generado": NOW.isoformat(timespec="seconds"),
-        "series": {k: {kk: vv for kk, vv in v.items() if kk != "_obs"} for k, v in S.items()},
+        "series": series,
+        "mantenidas": mantenidas,
         "regimen": R,
         "visiones": views(S, R, imf),
         "paises": countries(imf),

@@ -53,3 +53,11 @@ def test_ejercicio_partido():
     xj = {"facts": {"1": _hecho("ifrs-full:Revenue", "2025-04-01T00:00:00/2026-04-01T00:00:00", 868)}}
     d, _, mot = E.extraer(xj, "2026-03-31")
     assert mot is None and d["v"] == 868
+
+
+def test_lei_manual_solo_si_hay_informes():
+    ents = {"5493006QMFDDMYWIAM13": ("Banco Santander, S.A.", "ES"), "OTRO": ("Banco Santander, S.A.", "ES")}
+    filas = [{"sym": "SAN.MC", "nombre": "Banco Santander, S.A."}]
+    assert E.cruzar(ents, filas) == {"SAN.MC": "5493006QMFDDMYWIAM13"}
+    assert E.cruzar({"OTRO": ("Banco Santander, S.A.", "ES"), "OTRO2": ("Banco Santander, S.A.", "ES")}, filas) == {}
+    assert E.sin_cruce({"OTRO": ("Banco Santander, S.A.", "ES"), "OTRO2": ("Banco Santander, S.A.", "ES")}, filas, {})["varios emisores"] == ["SAN.MC"]

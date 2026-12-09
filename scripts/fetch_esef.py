@@ -74,6 +74,13 @@ def parecido(a, b):
     return len(A & B) / len(A | B) if A and B else 0.0
 
 
+# Emisores fijados a mano cuando el nombre no basta (varias entidades del grupo con nombre casi igual).
+# Cada LEI comprobado en una fuente oficial; se aplica solo si ese LEI está entre las entidades con informes ESEF.
+LEI_MANUAL = {
+    "SAN.MC": "5493006QMFDDMYWIAM13",   # Banco Santander, S.A. (lista de IFM del Banco de España, ES0049), 10-dic-2026
+}
+
+
 def cruzar(entidades, filas):
     """entidades: {lei: (nombre, país)}; filas: universo europeo. Devuelve {sym: lei} solo con cruces únicos y seguros."""
     por_pais = {}
@@ -97,6 +104,24 @@ def cruzar(entidades, filas):
         if cand and cand[0][0] >= 0.8 and (len(cand) == 1 or cand[1][0] < 0.8):
             out[r["sym"]] = cand[0][1]
     # dos valores con el mismo emisor (p. ej. dos clases de acción): se quedan ambos (mismas cuentas)
+    for sym, lei in LEI_MANUAL.items():
+        if lei in entidades and any(r["sym"] == sym for r in filas):
+            out[sym] = lei
+    return out
+
+
+def sin_cruce(entidades, filas, cruce):
+    """Valores con país cubierto que no se cruzan, y por qué: «varios emisores» (nombre repetido) o «sin emisor parecido»."""
+    por_pais = {}
+    for lei, (nom, pais) in entidades.items():
+        por_pais.setdefault(pais, []).append(norm(nom))
+    out = {"varios emisores": [], "sin emisor parecido": []}
+    for r in filas:
+        pais = PAIS.get(r["sym"].rsplit(".", 1)[-1]) if "." in r["sym"] else None
+        if r["sym"] in cruce or not pais or pais not in por_pais:
+            continue
+        n = norm(r.get("nombre") or "")
+        out["varios emisores" if sum(1 for e in por_pais[pais] if e == n or parecido(n, e) >= 0.8) > 1 else "sin emisor parecido"].append(r["sym"])
     return out
 
 
@@ -216,7 +241,9 @@ def main():
     ents = {lei: tuple(v) for lei, v in cache["entidades"].items()}
     cruce = cruzar(ents, eu)
     leis = set(cruce.values())
-    log(f"Cruce: {len(cruce)} valores europeos con emisor ESEF de {len(eu)}")
+    log(f"Cruce: {len(cruce)} valores europeos con emisor ESEF de {len(eu)} (a mano: {sum(1 for k in LEI_MANUAL if k in cruce)})")
+    for motivo, syms in sin_cruce(ents, eu, cruce).items():   # medida del problema de raíz, no solo del caso
+        log(f"Sin cruce · {motivo}: {len(syms)}" + (f" · {', '.join(syms[:25])}" if syms else ""))
     # descargar los informes pendientes de los emisores cruzados (los más recientes primero)
     pend = sorted((f for f in cache["filings"].items() if f[1]["lei"] in leis and "datos" not in f[1] and "motivo" not in f[1] and f[1].get("json")),
                   key=lambda x: x[1]["cierre"] or "", reverse=True)
