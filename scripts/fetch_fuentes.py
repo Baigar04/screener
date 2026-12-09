@@ -121,6 +121,9 @@ def palabras(s):
     return set(re.findall(r"[a-z0-9']+", s))
 
 
+RESUELTAS_V = 2   # súbela para obligar a resolver de nuevo todas las direcciones guardadas
+
+
 def resolver(f, cache):
     if f.get("rss"):
         return f["rss"]
@@ -185,6 +188,11 @@ def main():
     except Exception as e:  # noqa: BLE001
         log("Sin fuentes.json publicado:", str(e)[:80])
     cache = dict(prev.get("resueltas") or {})
+    if prev.get("resueltas_v") != RESUELTAS_V:
+        # B1 (9-dic-2026): direcciones resueltas antes del arreglo del resolutor (5e2dbea) pueden apuntar a otro canal
+        # (Bloomberg Television → canal coreano); al cambiar la versión se vuelven a resolver todas una vez
+        log(f"Caché de direcciones de la versión {prev.get('resueltas_v')} → se vacía y se resuelve de nuevo (versión {RESUELTAS_V})")
+        cache = {}
     fallos_prev = {f["id"]: f.get("fallos", 0) for f in prev.get("fuentes") or []}
     out = []
     for f in L:
@@ -216,7 +224,7 @@ def main():
     for k, v in vs.items():
         log(f"Vídeo de la semana · {k}: " + (f"{v['fuente']} · {v['fecha'][:10]} · {v['titulo'][:70]}" if v else "sin vídeo"))
     res = {"generado": NOW.isoformat(timespec="seconds"), "errores": ERRORS, "fuentes": out, "video_semana": vs,
-           "resueltas": cache, "ok": sum(1 for x in out if x["estado"] == "ok"), "total": sum(1 for x in out if x["estado"] != "solo enlace"),
+           "resueltas": cache, "resueltas_v": RESUELTAS_V, "ok": sum(1 for x in out if x["estado"] == "ok"), "total": sum(1 for x in out if x["estado"] != "solo enlace"),
            "regla_video": "El vídeo más reciente de los últimos 7 días de una fuente de vídeo de nivel A; si no hay, de nivel B; sin vídeos cortos."}
     json.dump(res, open(os.path.join(DATA, "fuentes.json"), "w"), ensure_ascii=False, separators=(",", ":"))
     log(f"fuentes.json escrito · {res['ok']} de {res['total']} fuentes responden")
