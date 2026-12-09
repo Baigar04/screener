@@ -720,7 +720,7 @@ function informeVeredicto(c, X) {
 function informeFrase(c, X) {
   const { r } = c, k = K(), parts = [];
   if (r.score != null) parts.push(`${r.score >= 70 ? "Nota alta" : r.score >= 50 ? "Nota media" : "Nota baja"} (${r.score}/100 frente a su sector)`);
-  if (r.per_vs_sector != null) parts.push(`PER ${Math.abs(r.per_vs_sector) < 10 ? "en línea con" : r.per_vs_sector > 0 ? `un ${nf(r.per_vs_sector, 0)} % por encima de` : `un ${nf(-r.per_vs_sector, 0)} % por debajo de`} su sector`);
+  if (r.per_vs_sector != null) parts.push(`PER con beneficio pasado ${Math.abs(r.per_vs_sector) < 10 ? "en línea con" : r.per_vs_sector > 0 ? `un ${nf(r.per_vs_sector, 0)} % por encima de` : `un ${nf(-r.per_vs_sector, 0)} % por debajo de`} su sector${r.per_fwd > 0 ? ` (${nf(r.per_fwd, 1)} veces el beneficio previsto)` : ""}`);
   if (r.veredicto) parts.push(`técnico ${r.veredicto.toLowerCase()}`);
   if (X.bal) parts.push(`balance que ${X.bal === "Aguanta" ? "aguanta" : X.bal === "Tensión" ? "queda en tensión" : "se rompe"} con el beneficio −30 %`);
   return parts.length ? parts.join("; ") + "." : "Sin datos suficientes para una lectura.";
@@ -742,7 +742,7 @@ function secInforme(c, modo = "evidencia") {
   /* horizontes */
   const corto = h3 ? hzCard("Corto · 3 meses", H.ui.pill(h3.validado ? h3.regimen : null, h3.validado).replace("Sin ventaja", "Sin ventaja demostrada"),
       `${nf(h3.p, 0)} %`, `probabilidad de que ${esc(h3.nombre)} caiga más de un 10 % (media histórica ${nf(h3.base, 0)} %)`,
-      `<div class="inf-l">Técnico: <b class="${r.veredicto === "Alcista" ? "pos" : r.veredicto === "Bajista" ? "neg" : ""}">${esc((r.veredicto || "—").toLowerCase())}</b>${r.rsi != null ? ` · RSI ${nf(r.rsi, 0)}` : ""}${r.sobre_mm200 != null ? ` · ${r.sobre_mm200 >= 0 ? "sobre" : "bajo"} su media de 200 sesiones` : ""}</div>`,
+      `<div class="inf-l">Técnico: <b class="${r.veredicto === "Alcista" ? "pos" : r.veredicto === "Bajista" ? "neg" : ""}">${esc((r.veredicto || "—").toLowerCase())}</b>${r.rsi != null ? ` · RSI ${nf(r.rsi, 0)}` : ""}${r.sobre_mm200 != null ? ` · ${r.sobre_mm200 === true ? "sobre" : "bajo"} su media de 200 sesiones${r.sma200 ? ` (${nf(r.sma200, 2)})` : ""}` : ""}</div>`,
       h3.validado ? `El termómetro a 3 meses de ${esc(h3.nombre)} superó el examen con datos desde 2016 que no vio al diseñarse${h3.examen ? ` (mejora ${sgn(h3.examen.skill, 1)} %, calibración ${nf(h3.examen.ece, 1)} pp)` : ""}. Es una cifra de su bolsa, no de la acción.` : `En ${esc(h3.nombre)} el termómetro no mejora a su media histórica en el examen: la referencia útil es la media (${nf(h3.base, 0)} %). El técnico es un filtro sin ventaja demostrada.`)
     : hzCard("Corto · 3 meses", `<span class="ui-pill nu">Sin datos</span>`, "—", "su bolsa no tiene termómetro de riesgo", "", null);
   const P = RP?.of?.(r.sym);
@@ -800,7 +800,7 @@ function secInforme(c, modo = "evidencia") {
   if (B.ver === "Aguanta") inv.push("El flujo de caja libre pasa a negativo con deuda neta.");
   inv.push("Ventas netas de directivos o salida de superinversores.");
   if (r.resultados && r.resultados >= new Date().toISOString().slice(0, 10)) inv.push(`Resultados del ${fmtDate(r.resultados)} por debajo de lo esperado o con guía a la baja.`);
-  if (modo === "decision") return decision(c, { VD, X, h3, B, E, rows, favor, contra: [...contra, ...R.todo], inv, li });
+  if (modo === "decision") return decision(c, { VD, X, h3, B, E, rows, favor, contra, todo: R.todo, inv, li, riesgo, P });
   const det = window.SCRProb || window.SCRStress ? `<details class="ui-det inf-det"><summary>Detalle completo: probabilidad, stress test con los 12 escenarios y estrés del balance</summary><div class="ui-det-b">${secRiesgo(c)}</div></details>` : "";
   return `<div class="inf">
     <div class="inf-print">Informe del valor · ${esc(r.nombre || r.sym)} (${esc(r.sym)}) · ${new Date().toISOString().slice(0, 10)} · cierre ${fmtDate(r.fecha_precio)} · Screener de Borja (baigar04.github.io/screener). Cifras con su fuente; las etiquetas y escenarios son reglas, no recomendaciones.</div>
@@ -886,25 +886,78 @@ function escenBar(E, r) {
     <div class="hint">${E.gi?.g != null ? `El precio descuenta ventas a ${sgn(E.gi.g, 1)} % anual 5 años; su historia, ${sgn(E.cg, 1)} %.` : esc(window.SCRTesis.lecturaLargo(E))} Escenarios por reglas, no precio objetivo.</div>`;
 }
 function decision(c, o) {
-  const { r } = c, cr = criterios(c, o);
+  /* 15a (9-dic-2026): informe en el orden fijo de la hoja de ruta 4.0, cada dato una sola vez:
+     1 Conclusión · 2 Próximo evento · 3 Mercado frente a nosotros · 5 Lista de comprobación · 6 Valoración · 7 Riesgo ·
+     8 Señales de mercado · 9 Método. La 4 (Estrategia) llega con la fase 15c. El PDF imprime solo esta pestaña. */
+  const { r } = c, cr = criterios(c, o), hoy = today();
   const filas = cr.map(([t, k, d]) => `<div class="dc-c"><b class="dc-s ${SEM[k][1]}">${SEM[k][0]}</b><div><div>${esc(t)}</div><div class="hint">${esc(d)}</div></div></div>`).join("");
   const n = (k) => cr.filter((x) => x[1] === k).length;
+  const cur = esc(r.moneda === "GBp" ? "p" : r.moneda || "");
+  const fd = r.fecha_precio && r.fecha_precio <= hoy ? r.fecha_precio : null;   /* nunca una fecha de datos posterior al informe */
+  const neg = o.VD.label === "Desfavorable";
+  const fuerte = `<section class="fbox"><header><h2>3 fortalezas</h2></header><ul class="inf-ul">${o.favor.slice(0, 3).map(o.li).join("") || '<li class="hint">Sin argumentos con datos suficientes.</li>'}</ul></section>`;
+  const debil = `<section class="fbox"><header><h2>3 riesgos</h2></header><ul class="inf-ul">${o.contra.slice(0, 3).map(o.li).join("") || '<li class="hint">Sin riesgos destacados con datos.</li>'}</ul></section>`;
+  const blk = (num, title, body, right = "") => `<section class="fbox dc-b"><header><h2><span class="dc-n">${num}</span>${title}</h2>${right ? `<span class="fbox-r">${right}</span>` : ""}</header>${body}</section>`;
+  /* 3 · mercado frente a nosotros: misma fecha (12 meses); la comparación completa llega con la 15b */
+  const E = o.E && !o.E.na ? o.E : null, b = E?.S?.[1], b12 = b?.px > 0 && E.k != null ? b.px * (1 + E.k / 100) : null;
+  const tgt = r.precio_objetivo > 0 ? r.precio_objetivo : null;
+  const mkt = `<table class="ft inf-t"><thead><tr><th></th><th>Mercado</th><th>Nosotros</th></tr></thead><tbody>
+      <tr><td>Valor a 12 meses</td><td>${tgt ? `Objetivo medio ${nf(tgt, 2)} ${cur} (<span class="${tgt >= r.precio ? "pos" : "neg"}">${sgn((tgt / r.precio - 1) * 100, 0)} %</span>)${r.n_analistas ? ` · ${r.n_analistas} analistas` : ""}` : "Sin objetivo publicado"}</td>
+        <td>${b12 ? `${nf(b12, 2)} ${cur} (<span class="${b12 >= r.precio ? "pos" : "neg"}">${sgn((b12 / r.precio - 1) * 100, 0)} %</span>): escenario base de hoy (${nf(b.px, 2)}) llevado a 12 meses al ${nf(E.k, 1)} %` : "Sin escenario base"}</td></tr>
+      <tr><td>Veces el beneficio</td><td>${r.per_fwd > 0 ? `Precio / beneficio previsto: ${nf(r.per_fwd, 1)}×` : "—"}</td><td>${r.per > 0 ? `Precio / beneficio pasado: ${nf(r.per, 1)}×` : "—"}</td></tr></tbody></table>
+    <div class="hint">El objetivo de los analistas es un precio a 12 meses, normalmente un múltiplo del beneficio previsto «ajustado»; nuestro escenario es un flujo de caja descontado con cuentas contables. Fuente del objetivo: Yahoo. Consenso, revisiones y cambios de los bancos: fase 15b.</div>`;
+  /* 8 · señales de mercado: técnico con los mismos precios que el gráfico */
+  const tec = `<table class="ft inf-t"><tbody>
+      <tr><td>Técnico</td><td><b class="${r.veredicto === "Alcista" ? "pos" : r.veredicto === "Bajista" ? "neg" : ""}">${esc(r.veredicto || "—")}</b>${r.motivo_tec ? ` · <span class="hint">${esc(r.motivo_tec)}</span>` : ""}</td></tr>
+      <tr><td>Medias</td><td>${r.sma50 ? `50 sesiones ${nf(r.sma50, 2)} · ` : ""}${r.sma200 ? `200 sesiones ${nf(r.sma200, 2)}` : "—"}${r.sobre_mm200 != null ? ` · precio <b>${r.sobre_mm200 === true ? "sobre" : "bajo"}</b> la de 200` : ""}</td></tr>
+      <tr><td>RSI (14)</td><td>${r.rsi != null ? nf(r.rsi, 1) + (r.rsi > 70 ? " · sobrecompra" : r.rsi < 30 ? " · sobreventa" : " · neutral") : "—"}</td></tr>
+      <tr><td>Rentabilidad</td><td>${[["1 mes", r.r1m], ["3 meses", r.r3m], ["1 año", r.r1a]].filter((x) => x[1] != null).map(([t, v]) => `${t} <span class="${v >= 0 ? "pos" : "neg"}">${sgn(v, 1)} %</span>`).join(" · ") || "—"}</td></tr></tbody></table>`;
   return `<div class="inf dc">
-    <div class="inf-print">Decisión · ${esc(r.nombre || r.sym)} (${esc(r.sym)}) · ${new Date().toISOString().slice(0, 10)} · Screener de Borja. Reglas fijas, no recomendaciones.</div>
+    <div class="inf-print">Informe del valor · ${esc(r.nombre || r.sym)} (${esc(r.sym)}) · ${hoy} · datos al cierre del ${fd ? fmtDate(fd) : "—"} · Screener de Borja (baigar04.github.io/screener). Reglas fijas, no recomendaciones; no es asesoramiento financiero.</div>
     <div class="inf-verd dc-v"><span class="ui-pill ${PILLV[o.VD.label]}" data-tip="${esc(`Lectura por reglas: ${o.VD.why.join(" · ") || "sin señales fuertes"}`)}">${o.VD.label}</span>
-      <div><div class="inf-verd-t">${esc(informeFrase(c, o.X))}</div><div class="hint">${n("bien")} bien · ${n("ojo") + n("mal")} a vigilar · ${n("sd")} sin dato · <span class="ui-pill nu" data-tip="La fase 3 examinó 8 señales fundamentales con 10 años de datos de EE. UU.: ninguna aprobó. Solo el riesgo de caída a 3 meses de Euro Stoxx 50, IBEX 35 y FTSE MIB está validado.">Validado: solo el riesgo a 3 m de su bolsa (si aplica)</span></div></div>
+      <div><div class="inf-verd-t">${esc(informeFrase(c, o.X))}</div><div class="hint">${esc(r.nombre || r.sym)} · ${nf(r.precio, 2)} ${cur} · datos al cierre del ${fd ? fmtDate(fd) : "—"} · ${n("bien")} bien · ${n("ojo") + n("mal")} a vigilar · ${n("sd")} sin dato</div></div>
       <button class="icon-btn" data-infpdf="${esc(r.sym)}" title="Abre el diálogo de impresión: elige «Guardar como PDF»">Descargar PDF</button></div>
-    <div class="dc-g"><div class="dc-l">
-      ${box("Lista de comprobación", `<div class="dc-cs">${filas}</div>`, "8 criterios · reglas fijas")}
-      ${box("Precio frente a escenarios a 5 años", escenBar(o.E, r), "valor por acción según sus cuentas")}
-      <div class="inf-2"><section class="fbox"><header><h2>3 fortalezas</h2></header><ul class="inf-ul">${o.favor.slice(0, 3).map(o.li).join("") || '<li class="hint">Sin argumentos con datos suficientes.</li>'}</ul></section>
-        <section class="fbox"><header><h2>3 riesgos</h2></header><ul class="inf-ul">${o.contra.slice(0, 3).map(o.li).join("") || '<li class="hint">Sin riesgos destacados con datos.</li>'}</ul></section></div>
-    </div><div class="dc-r">
-      ${boxTamano(r, o)}
-      ${box("Qué invalidaría la tesis", `<ul class="inf-ul">${o.inv.map((x) => `<li>${x}</li>`).join("")}</ul>`)}
-      ${box("Catalizadores", `<div id="fcat"><div class="skel" style="height:140px"></div></div>`, "resultados, directivos, noticias")}
-      ${box("Tu decisión", `<div class="f-ev">${myResearch(c)}</div><button class="link-btn" data-fsec="evidencia">Horizontes, métodos y fuentes en Evidencia →</button>`, "diario")}
-    </div></div></div>`;
+    ${blk("1", "Conclusión", `<div class="inf-2">${neg ? debil + fuerte : fuerte + debil}</div>
+      <div class="inf-2"><div><div class="apu-s">Qué la cambiaría</div><ul class="inf-ul">${o.inv.map((x) => `<li>${x}</li>`).join("")}</ul></div>
+        <div>${boxTamano(r, o)}<div class="hint">${o.P ? (o.P.ok ? `Probabilidad de batir a su índice en 12 meses: ${nf(o.P.p, 0)} % (validada).` : `Probabilidad de batir a su índice en 12 meses: ${nf(o.P.M.base_hoy, 0)} % (tasa base; el modelo da ${nf(o.P.p, 0)} %, sin ventaja demostrada).`) : ""}</div></div></div>`, "Qué invalidaría la tesis · tamaño por riesgo")}
+    ${blk("2", "Próximo evento", `<div id="fevt"><div class="skel" style="height:90px"></div></div>`, "resultados y reacciones históricas")}
+    ${blk("3", "Mercado frente a nosotros", mkt, "misma fecha: 12 meses")}
+    ${blk("5", "Lista de comprobación", `<div class="dc-cs">${filas}</div>`, "8 criterios · reglas fijas")}
+    ${blk("6", "Valoración · Precio frente a escenarios a 5 años", escenBar(o.E, r), "valor por acción según sus cuentas")}
+    ${blk("7", "Riesgo", o.riesgo, "stress test, su bolsa, balance, geopolítica")}
+    ${blk("8", "Señales de mercado", `${tec}<div class="apu-s" style="margin-top:8px">Catalizadores</div><div id="fcat"><div class="skel" style="height:120px"></div></div>`, "técnico, directivos, noticias")}
+    <div class="dc-noprint">${box("Tu decisión", `<div class="f-ev">${myResearch(c)}</div><button class="link-btn" data-fsec="evidencia">Horizontes, métodos y fuentes en Evidencia →</button>`, "diario")}</div>
+    <section class="dc-met"><b>9 · Método.</b> Etiqueta por reglas fijas (nota, técnico, balance, PER frente a su sector, riesgo de su bolsa, stress test); ninguna ha demostrado por sí sola batir al mercado. Técnico y niveles con los precios sin ajustar del gráfico (como TradingView). Escenarios por reglas, no precio objetivo. Fuentes: SEC, Yahoo (uso personal) y módulos del screener. ${n("sd") ? `${n("sd")} criterio(s) sin dato.` : ""}</section>
+  </div>`;
+}
+/* 15a · Próximo evento: resultados, BPA esperado y reacción del precio al día siguiente en los últimos 8 (velas del gráfico) */
+function reacciones(d) {
+  const t = d.t || [], c = d.c || [], out = [];
+  (d.ev?.ern || []).forEach(([f, est, rep]) => {
+    const i = t.indexOf(f);
+    if (i < 0 || i + 1 >= t.length || !(c[i] > 0)) return;
+    out.push({ f, est, rep, v: (c[i + 1] / c[i] - 1) * 100 });   /* resultados tras el cierre: cierre del día siguiente frente al del día */
+  });
+  return out.slice(-8);
+}
+window.SCRReacciones = reacciones;
+const mediana = (xs) => { const s = [...xs].sort((a, b) => a - b), m = s.length >> 1; return s.length ? (s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2) : null; };
+async function mountEvento(sym) {
+  const el = document.getElementById("fevt"); if (!el) return;
+  let d; try { d = await window.SCRChart.loadPrices(sym); } catch { el.innerHTML = '<div class="hint">Sin datos de resultados.</div>'; return; }
+  if (!document.body.contains(el)) return;
+  const r = row(sym), hoy = today(), ern = d.ev?.ern || [];
+  const next = ern.find((x) => x[2] == null && x[0] >= hoy), nx = next?.[0] || (r?.resultados >= hoy ? r.resultados : null);
+  const R = reacciones(d), ab = R.map((x) => Math.abs(x.v));
+  const conDato = ern.filter((x) => x[0] < hoy && x[1] != null && x[2] != null), bat = conDato.filter((x) => x[2] >= x[1]).length;
+  const sinDato = ern.filter((x) => x[0] < hoy && x[2] == null).length;
+  const mx = Math.max(5, ...ab);
+  const barras = R.length ? `<div class="ev-bars" role="img" aria-label="Reacción del precio al día siguiente de sus últimos resultados">${R.map((x) => `<div><b class="${x.v >= 0 ? "pos" : "neg"}">${sgn(x.v, 1)}</b><i class="${x.v >= 0 ? "p" : "n"}" style="height:${Math.max(3, (Math.abs(x.v) / mx) * 64).toFixed(0)}px"></i><span>${esc(x.f.slice(2, 7))}</span></div>`).join("")}</div>` : "";
+  el.innerHTML = `<div class="ev-k">
+      <div><div class="hint">Próximos resultados</div><b>${nx ? fmtDate(nx) : "sin fecha"}</b>${next?.[1] != null ? `<div class="hint">BPA esperado ${nf(next[1], 2)}</div>` : ""}</div>
+      <div><div class="hint">Movimiento habitual (${R.length} últimos)</div><b class="num">${R.length ? nf(mediana(ab), 1) + " %" : "—"}</b>${R.length ? `<div class="hint">mediana · media ${nf(ab.reduce((a, b) => a + b, 0) / ab.length, 1)} %</div>` : ""}</div>
+      <div><div class="hint">Batió el BPA esperado</div><b class="num">${conDato.length ? `${bat} de ${conDato.length}` : "—"}</b><div class="hint">trimestres con dato${sinDato ? ` · ${sinDato} sin BPA real en la fuente` : ""}</div></div></div>
+    ${barras}<div class="hint">Reacción: cierre del día siguiente a los resultados frente al del día (en %). Lo que pagan las opciones por este evento: fase 15b.</div>`;
 }
 /* Ra4 · contexto del Radar y de la Red en el Informe (no cambia ninguna cifra) */
 function exLinea(ex, nombre) {
@@ -946,7 +999,7 @@ function apuestaBox(c, E, rows) {
         <li>Cesta de defensa europea (${D.valores.length} valores): ${sgn(D.dd3m, 1)} % desde su máximo de 3 meses · ${sgn(D.r1a, 0)} % en un año · ${sgn(D.r3a, 0)} % en tres.</li>
         ${P.n ? `<li>Caídas así desde ${esc((D.desde || "").slice(0, 4))}: ${P.n}; a 6 meses, ${sgn(P.media6m, 1)} % de media y ${pos} % en positivo. Es un precedente de la cesta, no un examen.</li>` : ""}
         ${base ? `<li>${esc(r.sym)} en el escenario base a largo plazo: ${base.up == null ? "valor negativo" : sgn(base.up, 0) + " % frente al precio"}.</li>` : ""}
-        ${paz?.v != null ? `<li>Si llega la distensión con Rusia (escenario «paz»): ${sgn(paz.v, 0)} % estimado en un mes${paz.q != null ? ` (R² ${nf(paz.q, 2)}${paz.q < 0.05 ? ": explica muy poco, fiabilidad baja" : ""})` : ""}.</li>` : ""}</ul></div></div>
+        ${paz?.v != null ? `<li>Escenario «Distensión Rusia-Ucrania»: ${sgn(paz.v, 0)} % estimado en un mes${paz.q != null ? ` (R² ${nf(paz.q, 2)}${paz.q < 0.05 ? ": explica muy poco, fiabilidad baja" : ""})` : ""}.</li>` : ""}</ul></div></div>
       <div class="apu-s">Qué la invalidaría</div><ul class="inf-ul"><li>Un acuerdo de paz duradero que frene los presupuestos, o recortes del objetivo del 5 %.</li><li>Pedidos y cartera de ${esc(r.nombre || r.sym)} que no crecen en dos resultados seguidos.</li>${base?.up != null ? `<li>El valor del escenario base queda por debajo del precio (hoy ${sgn(base.up, 0)} %): el rearme ya estaría en el precio.</li>` : ""}</ul>`;
     pre = { tipo: "apuesta", tema: "Rearme europeo", hz: "largo", mot: `Rearme europeo: OTAN 5 % del PIB en 2035 y ReArm 800.000 M€; ${r.nombre || r.sym} como beneficiario directo del gasto en defensa.`, inv: "Acuerdo de paz que frene los presupuestos, o pedidos que no crecen en dos resultados seguidos." };
   } else {
@@ -961,8 +1014,8 @@ function apuestaBox(c, E, rows) {
 function informePDF(sym) {
   const v = document.getElementById("view"); if (!v) return;
   /* el PDF de la pestaña Decisión lleva también la Evidencia (horizontes, métodos, riesgo completo) */
-  let extra = null;
-  if (v.querySelector(".dc")) { try { extra = document.createElement("div"); extra.className = "pdf-extra"; extra.innerHTML = `<h2 class="sec">Evidencia</h2>${secInforme(ctx(sym), "evidencia")}`; v.querySelector(".fp-body")?.appendChild(extra); } catch (e) { extra = null; } }
+  /* 15a: el PDF es solo el informe (la pestaña Decisión); antes añadía la Evidencia y repetía tesis, invalidación y riesgo */
+  const extra = null;
   const closed = [...v.querySelectorAll("details:not([open])")];
   closed.forEach((d) => (d.open = true));
   const t0 = document.title;
@@ -1033,6 +1086,7 @@ function after(F) {
   if (F.tab === "grafico") K().mountChart(F.sym);
   if (F.tab === "movimientos") K().mountNews(F.sym);
   if (F.tab === "informe" || F.tab === "evidencia" || !F.tab) mountCatal(F.sym);
+  if (F.tab === "informe" || !F.tab) mountEvento(F.sym);
   if (F.tab === "cuentas" && window.SCRMult) {
     const el = document.getElementById("fmult");
     if (el && c.us) window.SCRMult.mount(el, c.r, c.q, K().E.uni.filas);

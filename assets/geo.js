@@ -94,7 +94,7 @@ function flowBox(G) {
   const mej = pr.filter((x) => x.con != null && x.sin != null && x.con > x.sin).length, val = pr.filter((x) => x.valida_con).length;
   const t1 = pr.length ? `Probado en el examen 2016-2026: con el GPR mejora en ${mej} de ${pr.length} bolsas y validaría ${val}. ${val ? "Pendiente de tu decisión para incluirlo." : "No entra: no aprueba el examen."}` : "Se probará en la próxima actualización del termómetro.";
   const items = [["1 · Termómetro", t1], ["2 · Tus valores", "Sensibilidad de cada valor al GPR, descontando su bolsa: columna «Geopolítica» en «Hoy»."],
-    ["3 · Stress test", "Escenarios «escalada rusa», «paz en Ucrania» y «China-Taiwán» con estas sensibilidades (fase 3)."], ["4 · Avisos", "Pistas activas y países que cruzan el percentil 95."]];
+    ["3 · Stress test", "Escenarios «Escalada rusa», «Distensión Rusia-Ucrania» y «Tensión China-Taiwán» con estas sensibilidades (fase 3)."], ["4 · Avisos", "Pistas activas y países que cruzan el percentil 95."]];
   return `<section class="rsk-p"><h3>Cómo entra en tus análisis</h3><div class="geo-flow">${items.map(([a, b]) => `<div><b>${a}</b><span>${b}</span></div>`).join("")}</div></section>`;
 }
 function kpis(G) {

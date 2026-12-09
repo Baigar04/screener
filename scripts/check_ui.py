@@ -816,6 +816,43 @@ def area_vieja(pg, base):
     pg.evaluate("localStorage.removeItem('area_mercado')")
 
 
+def informe_15a(pg, base):
+    """Fase 15a (hoja de ruta 4.0): informe en orden fijo, cada dato una vez, fecha de datos ≤ informe, frase de la media de 200
+    coherente con el precio, técnico igual a las velas del gráfico y PDF sin la Evidencia repetida."""
+    pg.set_viewport_size({"width": 1440, "height": 900})
+    syms = pg.evaluate("fetch('data/universe.json').then(r => r.json()).then(u => u.filas.filter(x => x.sma200 && x.precio).slice(0, 3).map(x => x.sym))")
+    for sym in ["AAPL"] + [x for x in syms if x != "AAPL"][:2]:
+        pg.goto(base + "#/empresa/" + sym)
+        pg.wait_for_selector("#view .dc", timeout=60000)
+        pg.wait_for_timeout(3500)
+        t = pg.text_content("#view .dc") or ""
+        orden = ["Conclusión", "Próximo evento", "Mercado frente a nosotros", "Lista de comprobación", "Valoración", "Riesgo", "Señales de mercado"]
+        pos = [t.find(x) for x in orden]
+        check(f"15a {sym}: bloques en el orden fijo", all(p >= 0 for p in pos) and pos == sorted(pos), str(pos))
+        check(f"15a {sym}: «Qué la cambiaría» y «Tamaño de posición» una sola vez", t.count("Qué la cambiaría") == 1 and t.count("Tamaño de posición") == 1)
+        hoy = pg.evaluate("new Date().toISOString().slice(0, 10)")
+        r = pg.evaluate(f"fetch('data/universe.json').then(r => r.json()).then(u => u.filas.find(x => x.sym === {sym!r}))")
+        check(f"15a {sym}: fecha de datos no posterior al informe", bool(r.get("fecha_precio")) and r["fecha_precio"] <= hoy and "datos al cierre del" in t, str(r.get("fecha_precio")))
+        if r.get("sma200") and r.get("precio"):
+            dice = "sobre" if "precio sobre la de 200" in t else "bajo" if "precio bajo la de 200" in t else None
+            real = "sobre" if r["precio"] > r["sma200"] else "bajo"
+            check(f"15a {sym}: la frase de la media de 200 coincide con el precio", dice == real, f"dice {dice} · precio {r['precio']} · media {r['sma200']}")
+        p = pg.evaluate(f"fetch('data/p/{sym.replace('/', '_')}.json').then(r => r.ok ? r.json() : null).catch(() => null)")
+        if p and r.get("sma200") and len(p.get("c") or []) >= 200 and p["t"][-1] == r.get("fecha_precio"):
+            m = sum(p["c"][-200:]) / 200
+            check(f"15a {sym}: media de 200 igual a la de las velas del gráfico", abs(m - r["sma200"]) <= 0.001 * r["sma200"], f"velas {m:.2f} · ficha {r['sma200']}")
+        check(f"15a {sym}: próximo evento cargado", pg.locator("#fevt .skel").count() == 0 and "Batió el BPA esperado" in (pg.text_content("#fevt") or ""))
+    pg.goto(base + "#/empresa/AAPL")
+    pg.wait_for_selector("#view .dc", timeout=60000)
+    pg.wait_for_timeout(2500)
+    pg.evaluate("document.body.classList.add('print-inf')")
+    pg.emulate_media(media="print")
+    vis = pg.evaluate("[getComputedStyle(document.querySelector('.inf-print')).display, getComputedStyle(document.querySelector('.dc .fbox>header')).display, document.querySelectorAll('.pdf-extra').length]")
+    pg.emulate_media(media="screen")
+    pg.evaluate("document.body.classList.remove('print-inf')")
+    check("15a: el PDF lleva cabecera y títulos de bloque, sin la Evidencia repetida", vis[0] == "block" and vis[1] != "none" and vis[2] == 0, str(vis))
+
+
 def europa_f13(pg, base):
     """Fase 13: un valor europeo con cuentas ESEF muestra la tabla y su historia de múltiplos anual."""
     pg.goto(base + "#/hoy")
@@ -938,7 +975,7 @@ def main():
         errs = []
         where = ["inicio"]
         pg.on("pageerror", lambda e: errs.append(f"{where[0]}: {e}"))
-        for fn in (fichas, navegacion, movil, fase2, tanda2, fase5, fase6, fase7, fase9, diseno1, diseno3, ranking, grafico, riesgo, geopolitica, escenarios, r1, r2, r3, r4, radar, contagio, ra4, fuentes, interfaz_f4, interfaz_f5, riesgo_f6, anchos, cartera_n, multiplos_f9, robustez_f10, area_vieja, europa_f13):
+        for fn in (fichas, navegacion, movil, fase2, tanda2, fase5, fase6, fase7, fase9, diseno1, diseno3, ranking, grafico, riesgo, geopolitica, escenarios, r1, r2, r3, r4, radar, contagio, ra4, fuentes, interfaz_f4, interfaz_f5, riesgo_f6, anchos, cartera_n, multiplos_f9, robustez_f10, area_vieja, europa_f13, informe_15a):
             try:
                 fn(pg, base)
             except Exception as e:  # noqa: BLE001

@@ -559,6 +559,13 @@ def technical(df):
 
     def ret(days):
         return (last / c.iloc[-days - 1] - 1) * 100 if len(c) > days else None
+
+    def ret_1a():
+        # 15a (9-dic-2026): un año natural, cierre a cierre (el último cierre en o antes de la misma fecha del año anterior),
+        # como Yahoo y TradingView; antes eran 252 sesiones sobre precios ajustados por dividendos (AVGO −19,4 % frente a −22,2 %)
+        ref = c.index[-1] - pd.Timedelta(days=365)
+        prev = c[c.index <= ref]
+        return (last / prev.iloc[-1] - 1) * 100 if len(prev) and c.index[0] <= ref else None
     vol3m = c.pct_change().tail(63).std() * math.sqrt(252) * 100
     has200 = not math.isnan(s200) if s200 is not None else False
     if has200 and last > s50 > s200 and hist > 0:
@@ -581,7 +588,7 @@ def technical(df):
         why += "; RSI en sobreventa"
     return {
         "precio": jnum(last, 2), "r1d": jnum(ret(1), 2), "r1m": jnum(ret(21), 2), "r3m": jnum(ret(63), 2),
-        "r6m": jnum(ret(126), 2), "r1a": jnum(ret(252), 2), "vol3m": jnum(vol3m, 1),
+        "r6m": jnum(ret(126), 2), "r1a": jnum(ret_1a(), 2), "vol3m": jnum(vol3m, 1),
         "sma50": jnum(s50, 2), "sma200": jnum(s200, 2), "sobre_mm200": bool(has200 and last > s200) if has200 else None,
         "rsi": jnum(r, 1), "macd_hist": jnum(hist, 3), "atr_pct": jnum(atr.iloc[-1] / last * 100, 2),
         "vol_rel": jnum(relvol, 2), "soporte": jnum(lo60, 2), "resistencia": jnum(hi60, 2),
@@ -1042,11 +1049,14 @@ def main():
         if YQ.get(s):
             detail["yq"] = YQ[s]
         if s in frames:
-            tec, s50, s200 = technical(frames[s])
+            # 15a (9-dic-2026): el técnico (medias, RSI, niveles, rentabilidades) se calcula con los precios sin ajustar por
+            # dividendos, los mismos del gráfico y de TradingView; antes salía de los ajustados (AVGO: media de 200 366,21 frente a 367,01)
+            fr_t = raw.get(s, frames[s])
+            tec, s50, s200 = technical(fr_t)
             r.update(tec)
             r["fuente_precio"] = "Tiingo" if s in TIINGO_USED else "Yahoo"
             c = frames[s]["Close"]
-            tail = c.iloc[-252:]
+            tail = desplit(fr_t)["Close"].iloc[-252:]
             try:
                 detail["val_hist"] = val_hist(c, f.get("anual") or {}, f.get("mcap"))
             except Exception as e:  # noqa: BLE001

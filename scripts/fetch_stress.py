@@ -417,8 +417,9 @@ def main():
                 u = fmeta[k]["unidad"]
                 mag = 2 * sig[k] if u != "σ" else 2
                 e["magnitud"] = f"{'+' if sgn > 0 else '−'}{mag:.0f} {u}" if u != "σ" else f"{'+' if sgn > 0 else '−'}2σ"
-            e["etiqueta"] = {"petroleo": "Petróleo +2σ", "credito": "Crédito +2σ", "dolar": "Dólar +2σ", "rusia": "Escalada rusa",
-                             "paz": "Paz en Ucrania", "taiwan": "China-Taiwán"}[cid]
+            # 15a (9-dic-2026): un solo nombre por escenario; los geopolíticos usan el de CHOQUES (antes «Paz en Ucrania» y
+            # «Distensión Rusia-Ucrania» convivían en el mismo informe)
+            e["etiqueta"] = {"petroleo": "Petróleo +2σ", "credito": "Crédito +2σ", "dolar": "Dólar +2σ"}.get(cid) or e["nombre"]
             e["fuente"] = fmeta.get(k)
         esc.append(e)
     S["escenarios"] = esc
