@@ -30,6 +30,8 @@ def norm(s):
 
 
 def main():
+    if len(sys.argv) > 1 and sys.argv[1] == "cnmv":
+        return cnmv()
     # 1) índice de un año
     for y in (2025, 2024):
         try:
@@ -93,14 +95,26 @@ def main():
         print("  ejemplo de fila del universo:", {k: eu[0].get(k) for k in ("sym", "nombre", "pais", "region", "isin")})
     except Exception as e:  # noqa: BLE001
         print("universo error", e)
-    # 5) CNMV
+    cnmv()
+
+
+def cnmv():
     for url in ("https://www.cnmv.es/portal/consultas/directivos-consulta?lang=es",
+                "https://www.cnmv.es/portal/Consultas/Notificacion-Directivos?lang=es&nif=A39000013",
                 "https://www.cnmv.es/portal/Consultas/Notificacion-Directivos"):
         try:
             b = get(url, raw=True, timeout=60).decode("utf-8", "ignore")
             print("CNMV", url, "·", len(b), "bytes · formularios:", len(re.findall(r"<form", b)), "· tablas:", len(re.findall(r"<table", b)),
                   "· enlaces xml/csv:", re.findall(r'href="([^"]+\.(?:xml|csv|xlsx))"', b)[:5])
             print("   título:", re.findall(r"<title>(.*?)</title>", b, re.S)[:1])
+            for f in re.findall(r"<form[^>]*>", b)[:2]:
+                print("   form:", f[:200])
+            print("   inputs:", sorted(set(re.findall(r'<input[^>]*name="([^"]+)"', b)))[:40])
+            for sel in re.findall(r'<select[^>]*name="([^"]+)"[^>]*>(.*?)</select>', b, re.S)[:5]:
+                ops = re.findall(r'<option[^>]*value="([^"]*)"[^>]*>([^<]*)', sel[1])
+                print("   select:", sel[0], len(ops), ops[:4])
+            print("   enlaces con «directivo»:", sorted(set(re.findall(r'href="([^"]*[Dd]irectiv[^"]*)"', b)))[:10])
+            print("   scripts de datos:", re.findall(r'(https?://[^"\' ]+(?:api|ashx|json|svc)[^"\' ]*)', b)[:10])
         except Exception as e:  # noqa: BLE001
             print("CNMV", url, "error", e)
     sys.stdout.flush()
