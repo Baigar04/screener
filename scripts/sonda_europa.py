@@ -98,7 +98,36 @@ def main():
     cnmv()
 
 
+def cnmv_post():
+    """Consulta real: notificaciones de directivos de Inditex (LEI) en los últimos 6 meses."""
+    import http.cookiejar
+    import urllib.parse
+    cj = http.cookiejar.CookieJar()
+    op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
+    url = "https://www.cnmv.es/portal/consultas/directivos-consulta?lang=es"
+    h = {"User-Agent": "Mozilla/5.0 (Screener Baigar04; +https://github.com/Baigar04/screener)"}
+    b = op.open(urllib.request.Request(url, headers=h), timeout=60).read().decode("utf-8", "ignore")
+    campos = dict(re.findall(r'<input[^>]*name="(__[A-Z]+)"[^>]*value="([^"]*)"', b))
+    datos = {**campos, "ctl00$ContentPrincipal$txtLEI": "549300LKQ7HGFC1G2D69", "ctl00$ContentPrincipal$txtNombre": "",
+             "ctl00$ContentPrincipal$txtDeclarante": "", "ctl00$ContentPrincipal$txtFechaD": "01/06/2026",
+             "ctl00$ContentPrincipal$txtFechaH": "09/12/2026", "ctl00$ContentPrincipal$btnBuscar": "Buscar"}
+    r = op.open(urllib.request.Request(url, data=urllib.parse.urlencode(datos).encode(), headers={**h, "Content-Type": "application/x-www-form-urlencoded", "Referer": url}), timeout=60)
+    t = r.read().decode("utf-8", "ignore")
+    print("CNMV POST:", r.status, len(t), "bytes · tablas:", len(re.findall(r"<table", t)), "· filas:", len(re.findall(r"<tr", t)))
+    tab = re.findall(r"<table.*?</table>", t, re.S)
+    if tab:
+        txt = re.sub(r"<[^>]+>", " | ", tab[0])
+        print("   primera tabla:", re.sub(r"\s+", " ", txt)[:1500])
+    print("   enlaces a documentos:", re.findall(r'href="([^"]*(?:\.pdf|Ver|Documento|aspx\?[^"]*)[^"]*)"', t)[:8])
+    i = t.find("Inditex") if "Inditex" in t else t.find("INDUSTRIA")
+    print("   contexto:", re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", t[max(0, i - 200): i + 1500]))[:1200] if i >= 0 else "sin mención a Inditex")
+
+
 def cnmv():
+    try:
+        cnmv_post()
+    except Exception as e:  # noqa: BLE001
+        print("CNMV POST error", e)
     for url in ("https://www.cnmv.es/portal/consultas/directivos-consulta?lang=es",
                 "https://www.cnmv.es/portal/Consultas/Notificacion-Directivos?lang=es&nif=A39000013",
                 "https://www.cnmv.es/portal/Consultas/Notificacion-Directivos"):
