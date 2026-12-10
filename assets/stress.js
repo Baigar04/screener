@@ -29,7 +29,7 @@ const curOf = (c) => (c === "GBp" || c === "GBX" ? "GBP" : c || "EUR");
 /* ---------- reglas (las mismas que scripts/fetch_stress.py): clasificación frente a su bolsa, no un modelo de previsión ---------- */
 const UMB = { crisis: { rompe: [-60, -15], tension: [null, -5] }, choque: { rompe: [-20, -8], tension: [null, -3] } };
 const SHORT = { c2008: "2008", c2011: "2011", c2020: "COVID", c2022: "2022", tipos: "Tipos", petroleo: "Petróleo", credito: "Crédito", dolar: "Dólar",
-  rusia: "Escalada rusa", paz: "Paz Ucrania", taiwan: "Taiwán", capex: "Capex IA" };
+  rusia: "Escalada rusa", paz: "Distensión Rusia", taiwan: "China-Taiwán", capex: "Semis −30 %" };   /* fase 16: mismas palabras que el nombre completo */
 const short = (e) => SHORT[e.id] || label(e);
 function verdict(v, ref, tipo) {
   if (v == null) return null;

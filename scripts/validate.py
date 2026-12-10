@@ -278,8 +278,21 @@ def v_stress(d, prev):
         check(len(V) >= 0.8 * len(prev.get("valores") or {}), "stress.json: ha perdido muchos valores")
     for s, x in list(V.items())[:4000]:
         check(len(x.get("v") or []) == len(E) and all(v is None or (finite(v) and -100 < v < 400) for v in x["v"]), f"stress.json: valores imposibles en {s}")
+    # fase 16: cada crisis estimada (no cotizaba) debe ser exactamente beta × caída de su bolsa; cuenta en todo el universo
+    nest, malas = 0, []
+    for s, x in V.items():
+        ref = (I.get(x.get("m")) or {}).get("v") or []
+        for j, q in enumerate(x.get("q") or []):
+            if q == 0.5 and j < len(ref) and ref[j] is not None and x.get("b") is not None and x["v"][j] is not None and ref[j] > -100:
+                nest += 1
+                est = (math.exp(x["b"] * math.log(1 + ref[j] / 100)) - 1) * 100
+                if abs(est - x["v"][j]) > 1.5:
+                    malas.append(s)
+    check(not malas, f"stress.json: {len(malas)} crisis estimadas que no cuadran con beta × su bolsa ({', '.join(malas[:5])})")
+    print(f"     stress.json: {nest} crisis estimadas (no cotizaba), todas = beta × caída de su bolsa" if not malas else "", flush=True)
     for e in E:
         check(e.get("base"), f"stress.json: escenario {e.get('id')} sin base del cálculo")
+        check(not str(e.get("etiqueta") or e.get("nombre") or "").startswith("Capex"), f"stress.json: escenario {e.get('id')} con nombre que no dice lo que mide")
     for c, t in (d.get("tipos10") or {}).items():
         check(finite(t.get("valor")) and -1 < t["valor"] < 25 and t.get("fuente"), f"stress.json: bono a 10 años imposible en {c}")
     return f"{len(E)} escenarios · {len(I)} bolsas · {len(V)} valores · {len((d.get('divisas') or {}).get('fx') or {})} divisas"

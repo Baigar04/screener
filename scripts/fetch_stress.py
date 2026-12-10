@@ -45,7 +45,7 @@ CHOQUES = [  # (id, nombre, factor, signo del choque, descripción)
     ("rusia", "Escalada rusa", "gpr_rus+", +1, "Sobresalto del índice de riesgo geopolítico de Rusia"),
     ("paz", "Distensión Rusia-Ucrania", "gpr_rus-", -1, "Caída brusca del índice de riesgo geopolítico de Rusia"),
     ("taiwan", "Tensión China-Taiwán", "gpr_twn", +1, "Sobresalto del índice de riesgo geopolítico de Taiwán"),
-    ("capex", "Capex IA −30 %", "semis", -1, "Semiconductores −30 % (SOXX), referencia de un recorte de la inversión en IA"),
+    ("capex", "Semiconductores −30 %", "semis", -1, "Caída del 30 % del índice de semiconductores (SOXX); se usa como aproximación a un recorte de la inversión en IA, que no se mide directamente"),
 ]
 ZONA_TIPOS = {"sp500": "US", "ndx": "US", "eem": "US", "hsi": "US", "sx5e": "DE", "dax": "DE", "cac": "DE", "ibex": "DE", "mib": "DE",
               "ftse": "GB", "n225": "JP"}
@@ -408,7 +408,7 @@ def main():
             e["etiqueta"] = "Tipos a 10 años +2σ"
             e["fuente"] = fmeta.get("tipos_US")
         elif cid == "capex":
-            e["etiqueta"] = "Capex IA −30 %"
+            e["etiqueta"] = "Semiconductores −30 %"   # fase 16: el nombre dice lo que mide (antes «Capex IA −30 %»)
             e["magnitud"] = "semiconductores −30 %"
             e["fuente"] = fmeta.get("semis")
         else:

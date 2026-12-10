@@ -853,6 +853,26 @@ def informe_15a(pg, base):
     check("15a: el PDF lleva cabecera y títulos de bloque, sin la Evidencia repetida", vis[0] == "block" and vis[1] != "none" and vis[2] == 0, str(vis))
 
 
+def stress_f16(pg, base):
+    """Fase 16: el escenario de semiconductores se llama por lo que mide y las crisis estimadas se marcan en el informe."""
+    pg.set_viewport_size({"width": 1440, "height": 900})
+    pg.goto(base + "#/hoy")
+    pg.wait_for_timeout(1500)
+    info = pg.evaluate("""Promise.all([fetch('data/stress.json').then(r => r.json()), fetch('data/universe.json').then(r => r.json())]).then(([d, u]) => {
+        const V = d.valores || {}, ids = (d.escenarios || []).map(e => e.id), j = ids.indexOf('c2008'), U = new Set(u.filas.map(x => x.sym));
+        const est = Object.keys(V).filter(s => (V[s].q || [])[j] === 0.5 && U.has(s));
+        return { n: Object.keys(V).length, est: est.length, sym: est.find(s => ['AVGO', 'META', 'TSLA', 'V'].includes(s)) || est[0] || null,
+                 capex: (d.escenarios || []).filter(e => /capex/i.test((e.etiqueta || '') + ' ' + e.nombre)).length };
+    })""")
+    check("16: ningún escenario se llama «Capex»", info["capex"] == 0, str(info))
+    if info["sym"]:
+        pg.goto(base + "#/empresa/" + info["sym"])
+        pg.wait_for_selector("#view .dc", timeout=60000)
+        pg.wait_for_timeout(3000)
+        t = pg.text_content("#view .dc") or ""
+        check(f"16 {info['sym']}: crisis estimada marcada en el informe ({info['est']} de {info['n']} valores con 2008 estimada)", "estimado" in t, info["sym"])
+
+
 def europa_f13(pg, base):
     """Fase 13: un valor europeo con cuentas ESEF muestra la tabla y su historia de múltiplos anual."""
     pg.goto(base + "#/hoy")
@@ -975,7 +995,7 @@ def main():
         errs = []
         where = ["inicio"]
         pg.on("pageerror", lambda e: errs.append(f"{where[0]}: {e}"))
-        for fn in (fichas, navegacion, movil, fase2, tanda2, fase5, fase6, fase7, fase9, diseno1, diseno3, ranking, grafico, riesgo, geopolitica, escenarios, r1, r2, r3, r4, radar, contagio, ra4, fuentes, interfaz_f4, interfaz_f5, riesgo_f6, anchos, cartera_n, multiplos_f9, robustez_f10, area_vieja, europa_f13, informe_15a):
+        for fn in (fichas, navegacion, movil, fase2, tanda2, fase5, fase6, fase7, fase9, diseno1, diseno3, ranking, grafico, riesgo, geopolitica, escenarios, r1, r2, r3, r4, radar, contagio, ra4, fuentes, interfaz_f4, interfaz_f5, riesgo_f6, anchos, cartera_n, multiplos_f9, robustez_f10, area_vieja, europa_f13, informe_15a, stress_f16):
             try:
                 fn(pg, base)
             except Exception as e:  # noqa: BLE001

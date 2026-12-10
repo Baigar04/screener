@@ -776,7 +776,7 @@ function secInforme(c, modo = "evidencia") {
   const favor = [...R.ev, ...R.interp], contra = [...R.contra];
   if (ins?.n_compras && !ins.n_ventas) favor.push(`Directivos: ${ins.n_compras} compra(s) reciente(s) y ninguna venta.|Form 4`);
   if (ins?.n_ventas && !ins.n_compras) contra.push(`Directivos: ${ins.n_ventas} venta(s) reciente(s) y ninguna compra.|Form 4`);
-  if (rows) { const w = rows.filter((x) => x.v != null).sort((a, b) => a.v - b.v)[0]; if (w && w.ver !== "Aguanta") contra.push(`Peor escenario: ${w.e.etiqueta || w.e.nombre} ${sgn(w.v, 0)} % frente a ${sgn(w.ref, 0)} % de su bolsa.|stress test`); }
+  if (rows) { const w = rows.filter((x) => x.v != null).sort((a, b) => a.v - b.v)[0]; if (w && w.ver !== "Aguanta") contra.push(`Peor escenario: ${w.e.etiqueta || w.e.nombre}${w.q === 0.5 ? " (estimado: no cotizaba)" : ""} ${sgn(w.v, 0)} % frente a ${sgn(w.ref, 0)} % de su bolsa.|stress test`); }
   /* riesgo aplicado */
   const pick = rows ? ["c2008", "c2020", "c2022"].map((id) => rows.find((x) => x.e.id === id)).filter(Boolean) : [];
   const wc = rows ? rows.filter((x) => x.e.tipo === "choque" && x.v != null).sort((a, b) => a.v - b.v)[0] : null;
@@ -784,7 +784,7 @@ function secInforme(c, modo = "evidencia") {
   const VCL = { Rompe: "ko", "Tensión": "te", Aguanta: "ok" };
   const g = RG?.data?.()?.sens_valores?.[r.sym];
   const riesgo = `<div class="inf-rk"><div class="tbl-wrap">${pick.length ? `<table class="ft inf-t"><thead><tr><th>Escenario</th><th class="num">${esc(r.sym)}</th><th class="num">Su bolsa</th><th>Veredicto</th></tr></thead><tbody>
-      ${pick.map((x) => `<tr><td>${esc(x.e.etiqueta || x.e.nombre)}</td><td class="num ${x.v < 0 ? "neg" : "pos"}">${sgn(x.v, 0)} %</td><td class="num hint">${x.ref == null ? "—" : sgn(x.ref, 0) + " %"}</td><td>${x.ver ? `<span class="ui-pill ${VCL[x.ver]}">${x.ver}</span>` : "—"}</td></tr>`).join("")}</tbody></table>` : '<div class="hint">Sin stress test (historia de precios insuficiente).</div>'}</div>
+      ${pick.map((x) => `<tr><td>${esc(x.e.etiqueta || x.e.nombre)}${x.q === 0.5 ? ` <span class="hint" data-tip="No cotizaba en esa crisis: se estima con su beta frente a su bolsa (${x.b != null ? nf(x.b, 2) : "—"}) aplicada a la caída de su bolsa">· estimado</span>` : ""}</td><td class="num ${x.v < 0 ? "neg" : "pos"}">${sgn(x.v, 0)} %</td><td class="num hint">${x.ref == null ? "—" : sgn(x.ref, 0) + " %"}</td><td>${x.ver ? `<span class="ui-pill ${VCL[x.ver]}">${x.ver}</span>` : "—"}</td></tr>`).join("")}</tbody></table>` : '<div class="hint">Sin stress test (historia de precios insuficiente).</div>'}</div>
     <div><table class="ft inf-t"><tbody>
       <tr><td>Su bolsa ahora (3 meses)</td><td class="num">${h3 ? H.ui.pill(h3.regimen, h3.validado) : "—"}</td></tr>
       <tr><td>Balance con beneficio −30 %</td><td class="num">${B.ver ? `<span class="ui-pill ${VCL[B.ver]}">${B.ver}</span>` : "s. d."}</td></tr>
@@ -867,7 +867,7 @@ function criterios(c, o) {
   const S3 = o.E && !o.E.na ? o.E.S : null;
   add("Precio frente a escenarios", !S3 || S3[1].up == null ? null : S3[2].up != null && S3[2].up < 0 ? ["mal", "por encima incluso del escenario alcista"] : S3[1].up >= 15 ? ["bien", `${sgn(S3[1].up, 0)} % hasta el escenario base`] : S3[1].up <= -15 ? ["ojo", `${sgn(S3[1].up, 0)} % frente al escenario base`] : ["neutro", `${sgn(S3[1].up, 0)} % frente al escenario base`]);
   const w = o.rows ? o.rows.filter((x) => x.v != null).sort((a, b) => a.v - b.v)[0] : null;
-  add("Peor stress test", !w ? null : [w.ver === "Rompe" ? "mal" : w.ver === "Tensión" ? "ojo" : "bien", `${w.e.etiqueta || w.e.nombre}: ${sgn(w.v, 0)} % (su bolsa ${w.ref == null ? "—" : sgn(w.ref, 0) + " %"})`]);
+  add("Peor stress test", !w ? null : [w.ver === "Rompe" ? "mal" : w.ver === "Tensión" ? "ojo" : "bien", `${w.e.etiqueta || w.e.nombre}${w.q === 0.5 ? " (estimado: no cotizaba)" : ""}: ${sgn(w.v, 0)} % (su bolsa ${w.ref == null ? "—" : sgn(w.ref, 0) + " %"})`]);
   add("Riesgo de su bolsa (3 meses)", !o.h3 ? null : !o.h3.validado ? ["sd", `${o.h3.nombre}: sin modelo validado`] : [/alerta/i.test(o.h3.regimen) ? "mal" : /normal/i.test(o.h3.regimen) ? "bien" : "ojo", `${o.h3.nombre}: ${o.h3.regimen.toLowerCase()} (${nf(o.h3.p, 0)} % frente a ${nf(o.h3.base, 0)} % de media)`]);
   add("Técnico", !r.veredicto ? null : [r.veredicto === "Alcista" ? "bien" : r.veredicto === "Bajista" ? "mal" : "neutro", `${r.veredicto.toLowerCase()}${r.rsi != null ? ` · RSI ${nf(r.rsi, 0)}` : ""}`]);
   return out;
