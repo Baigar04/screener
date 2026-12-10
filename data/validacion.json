@@ -1,5 +1,5 @@
 {
- "generado": "2026-12-10T01:12:05+00:00",
+ "generado": "2026-12-10T02:38:55+00:00",
  "ficheros": {
   "macro.json": {
    "estado": "ok",
@@ -7,9 +7,9 @@
   },
   "universe.json": {
    "estado": "ok",
-   "detalle": "4321 valores · 4302/4312 precios al día · en cuarentena 1: AGXI (volatilidad fuera de rango (1153.5))",
+   "detalle": "4321 valores · 4303/4313 precios al día · en cuarentena 1: AGXI (volatilidad fuera de rango (1145.7))",
    "cuarentena": {
-    "AGXI": "volatilidad fuera de rango (1153.5)"
+    "AGXI": "volatilidad fuera de rango (1145.7)"
    }
   },
   "sectors.json": {
@@ -30,11 +30,11 @@
   },
   "amplitud.json": {
    "estado": "ok",
-   "detalle": "EE. UU.: 45.3 % > SMA50, Europa: 58.6 % > SMA50"
+   "detalle": "EE. UU.: 43.6 % > SMA50, Europa: 58.6 % > SMA50"
   },
   "insiders.json": {
    "estado": "ok",
-   "detalle": "14045 operaciones · 76 días · pendientes 5"
+   "detalle": "14045 operaciones · 76 días · pendientes 6"
   },
   "risk.json": {
    "estado": "ok",
@@ -42,15 +42,15 @@
   },
   "geo.json": {
    "estado": "ok",
-   "detalle": "GPR 119.0 (p78) · 44 países · 2 pistas · 4034 valores"
+   "detalle": "GPR 119.0 (p78) · 44 países · 2 pistas · 4038 valores"
   },
   "stress.json": {
    "estado": "ok",
-   "detalle": "12 escenarios · 11 bolsas · 4105 valores · 11 divisas"
+   "detalle": "12 escenarios · 11 bolsas · 4109 valores · 11 divisas"
   },
   "prob.json": {
    "estado": "ok",
-   "detalle": "12 mercados · 0 validados · 4035 valores"
+   "detalle": "12 mercados · 0 validados · 4039 valores"
   },
   "top10.json": {
    "estado": "ok",
@@ -62,7 +62,7 @@
   },
   "red.json": {
    "estado": "ok",
-   "detalle": "9 enlaces · 678 10-K leídos · pendientes 0"
+   "detalle": "9 enlaces · 675 10-K leídos · pendientes 0"
   },
   "fuentes.json": {
    "estado": "ok",
