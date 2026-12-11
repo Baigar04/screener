@@ -18,7 +18,9 @@ from pathlib import Path
 DATA = Path(__file__).resolve().parents[1] / "data"
 NOW = datetime.now(timezone.utc)
 TODAY = NOW.date()
-MAX_MIN = float(os.environ.get("MERCADO_MIN", "35"))      # tope de minutos por ejecución
+MAX_MIN = float(os.environ.get("MERCADO_MIN", "75"))      # tope de minutos por ejecución
+PAUSA = float(os.environ.get("MERCADO_PAUSA", "1.2"))   # segundos entre valores: Yahoo limita (primer llenado: límite a los ~315 valores sin pausa)
+ESPERA_LIMITE, MAX_ESPERAS = 90, 8                     # si la fuente limita: esperar y reintentar el mismo valor
 MAX_N = int(os.environ.get("MERCADO_MAX", "100000"))
 SOLO = [s for s in os.environ.get("MERCADO_SOLO", "").split(",") if s]   # para pruebas: solo estos valores
 CADUCA = 10          # días: un dato más viejo no se muestra
@@ -217,16 +219,29 @@ def main():
     reg = json.loads(rpath.read_text()).get("registro", []) if rpath.exists() else []
     cola = prioridad(filas, cache)[:MAX_N]
     log(f"Universo {len(filas)} · en caché {len(cache)} · por renovar hoy {len(cola)} · tope {MAX_MIN} min")
-    t0, ok, fallos, seguidos = time.time(), 0, 0, 0
-    for r in cola:
+    t0, ok, fallos, seguidos, esperas = time.time(), 0, 0, 0, 0
+    i = 0
+    while i < len(cola):
+        r = cola[i]
         if time.time() - t0 > MAX_MIN * 60:
-            log(f"Tope de tiempo: quedan {len(cola) - ok - fallos} para mañana")
+            log(f"Tope de tiempo: quedan {len(cola) - i} para la próxima ejecución")
             break
         try:
             cache[r["sym"]] = leer(r["sym"], yf)
             ok += 1
             seguidos = 0
+            i += 1
+            time.sleep(PAUSA)
         except Exception as e:  # noqa: BLE001
+            if "RateLimit" in type(e).__name__ or "Too Many Requests" in str(e):
+                esperas += 1
+                if esperas > MAX_ESPERAS:
+                    log(f"La fuente sigue limitando tras {MAX_ESPERAS} esperas: se para y se guarda lo leído")
+                    break
+                log(f"  límite de la fuente en {r['sym']}: espera {ESPERA_LIMITE} s ({esperas}/{MAX_ESPERAS})")
+                time.sleep(ESPERA_LIMITE)
+                continue
+            i += 1
             fallos += 1
             seguidos += 1
             if fallos <= 20:
@@ -239,6 +254,7 @@ def main():
             log(f"  {ok + fallos} leídos ({ok} bien, {fallos} con error) · {(time.time() - t0) / 60:.1f} min")
     n_foto, n_real = registrar(reg, filas, cache)
     st = resumen(cache, filas)
+    log(f"Tiempo {(time.time() - t0) / 60:.1f} min · {(time.time() - t0) / max(1, ok + fallos):.2f} s por valor · esperas por límite {esperas}")
     log(f"Leídos hoy {ok} bien y {fallos} con error · registro: {n_foto} fotos nuevas, {n_real} completados, {len(reg)} en total")
     log("Cobertura:", json.dumps(st, ensure_ascii=False))
     for e in ERRORS[:10]:

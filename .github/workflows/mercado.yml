@@ -6,12 +6,12 @@ on:
     inputs:
       minutos:
         description: "Tope de minutos de lectura"
-        default: "35"
+        default: "75"
       solo:
         description: "Solo estos valores, separados por comas (prueba)"
         default: ""
   schedule:
-    - cron: "41 5 * * *"
+    - cron: "41 3 * * *"   # 03:41-04:56 UTC: hueco sin otros flujos que lean Yahoo (histórico no corre de 3 a 5; publicación a las 21:45)
 permissions:
   contents: write
 concurrency:
@@ -20,7 +20,7 @@ concurrency:
 jobs:
   mercado:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -36,7 +36,7 @@ jobs:
           curl -fsSL "https://baigar04.github.io/screener/data/universe.json" -o data/universe.json
       - name: Leer datos del mercado
         env:
-          MERCADO_MIN: ${{ inputs.minutos || '35' }}
+          MERCADO_MIN: ${{ inputs.minutos || '75' }}
           MERCADO_SOLO: ${{ inputs.solo || '' }}
         run: python scripts/fetch_mercado.py
       - name: Validar antes de guardar
