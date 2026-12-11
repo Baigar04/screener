@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       pasos:
-        description: "Pasos separados por comas: universo, riesgo, geo, estres, prob, muestra (datos publicados de valores de ejemplo), tipos10, top10 (con los datos publicados), radar, red, rhist (historia de la red), fuentes, sonda, europa, esef, cnmv (con europa), mercado"
+        description: "Pasos separados por comas: universo, riesgo, geo, estres, prob, muestra (datos publicados de valores de ejemplo), tipos10, top10 (con los datos publicados), radar, red, rhist (historia de la red), fuentes, sonda, europa, esef, cnmv (con europa), mercado, opciones"
         default: "riesgo,geo,estres"
 permissions:
   contents: read
@@ -40,6 +40,10 @@ jobs:
         if: contains(inputs.pasos, 'mercado')
         continue-on-error: true
         run: python scripts/sonda_mercado.py
+      - name: Sonda de opciones y hora de resultados (fase 18)
+        if: contains(inputs.pasos, 'opciones')
+        continue-on-error: true
+        run: python scripts/sonda_opciones.py
       - name: Sonda de Europa (fase 13)
         if: contains(inputs.pasos, 'europa')
         continue-on-error: true
