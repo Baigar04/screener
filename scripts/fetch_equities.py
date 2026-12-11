@@ -631,6 +631,7 @@ def yahoo_quarters(sym):
     return out[-8:]
 
 
+MOMENTOS = {}      # fase 18: resultados por momento de publicación (a, c, s, ?, sin campo = aún sin refrescar)
 MAX_EVENTO = 400   # empresas con resultados recientes que se refrescan fuera de su turno
 
 
@@ -710,9 +711,9 @@ def fundamentals(sym):
         "deuda_patrimonio": jnum(info.get("debtToEquity") / 100 if info.get("debtToEquity") is not None else None, 2),
         "deuda_neta_ebitda": jnum(nd, 2), "beta": jnum(info.get("beta"), 2),
         "precio_objetivo": jnum(info.get("targetMeanPrice"), 2), "n_analistas": info.get("numberOfAnalystOpinions"),
-        "resultados": datetime.fromtimestamp(ts, timezone.utc).strftime("%Y-%m-%d") if ts else None,
+        "resultados": fecha_momento(pd.Timestamp(ts, unit="s"), info.get("exchangeTimezoneName"))[0] if ts else None,
         "anual": dict(sorted(annual.items())[-5:]),
-        "ern": earnings_hist(t),
+        "ern": earnings_hist(t, info.get("exchangeTimezoneName")),
         "fecha_fund": NOW.strftime("%Y-%m-%d"),
         # para el DCF inverso de la ficha de tesis
         "moneda_fin": info.get("financialCurrency"), "acciones": jnum(info.get("sharesOutstanding"), 0),
@@ -720,13 +721,40 @@ def fundamentals(sym):
     }
 
 
-def earnings_hist(t):
-    """Fechas de resultados (últimas 8 y la próxima) con BPA estimado, real y sorpresa (%)."""
+# Fase 18 · momento de la publicación de resultados, para medir bien la reacción del precio (reglas en
+# claude/opciones-f18-reglas.md). «a» antes de la apertura, «c» tras el cierre, «s» en sesión, «?» sin hora fiable.
+# Comprobado con la sonda del 11-dic (run 48735498970): en EE. UU. Yahoo da la hora real (16:00 tras el cierre de AVGO
+# y ORCL; 06:00-08:30 antes de la apertura de JPM y BAC); fuera de EE. UU. la hora no es fiable (Santander sale a la
+# 01:00, las 08:00 o las 12:00 según el trimestre, y siempre publica antes de abrir), así que allí se marca «?».
+# Una hora 00:00 UTC exacta es una fecha sin hora: también «?».
+HORARIO_EEUU = (9 * 60 + 30, 16 * 60)
+
+
+def fecha_momento(ts, tz=None):
+    """Fecha local de la bolsa (AAAA-MM-DD) y momento de la publicación (a, c, s, ?)."""
+    ts = pd.Timestamp(ts)
+    ts = ts.tz_localize("UTC") if ts.tzinfo is None else ts.tz_convert("UTC")
+    if ts.hour == 0 and ts.minute == 0:
+        return ts.strftime("%Y-%m-%d"), "?"
+    tz = tz or "America/New_York"
+    try:
+        loc = ts.tz_convert(tz)
+    except Exception:  # noqa: BLE001
+        return ts.strftime("%Y-%m-%d"), "?"
+    if tz != "America/New_York":
+        return loc.strftime("%Y-%m-%d"), "?"
+    m = loc.hour * 60 + loc.minute
+    return loc.strftime("%Y-%m-%d"), ("a" if m < HORARIO_EEUU[0] else "c" if m >= HORARIO_EEUU[1] else "s")
+
+
+def earnings_hist(t, tz=None):
+    """Fechas de resultados (últimas 8 y la próxima) con BPA estimado, real, sorpresa (%) y momento de la publicación."""
     try:
         ed = t.get_earnings_dates(limit=12)
         out = []
         for d, row in ed.iterrows():
-            out.append([pd.Timestamp(d).strftime("%Y-%m-%d"), jnum(row.get("EPS Estimate"), 3), jnum(row.get("Reported EPS"), 3), jnum(row.get("Surprise(%)"), 2)])
+            f, mo = fecha_momento(d, tz)
+            out.append([f, jnum(row.get("EPS Estimate"), 3), jnum(row.get("Reported EPS"), 3), jnum(row.get("Surprise(%)"), 2), mo])
         return sorted(out)[-9:]
     except Exception:  # noqa: BLE001
         return []
@@ -1066,6 +1094,8 @@ def main():
             fr = raw.get(s, frames[s])
             divs = [[d.strftime("%Y-%m-%d"), jnum(v, 4)] for d, v in fr["Dividends"].items() if v and v == v and v > 0] if "Dividends" in fr else []
             ev = {"div": divs, "ern": f.get("ern", []), "news": ncache.get(s, [])}
+            for e in ev["ern"]:   # fase 18: recuento del momento de publicación en todo el universo
+                MOMENTOS[(e[4] if len(e) > 4 else "sin campo")] = MOMENTOS.get(e[4] if len(e) > 4 else "sin campo", 0) + 1
             ohlcv = {"t": [d.strftime("%Y-%m-%d") for d in fr.index],
                      "o": [jnum(x, 3) for x in fr["Open"]], "h": [jnum(x, 3) for x in fr["High"]],
                      "l": [jnum(x, 3) for x in fr["Low"]], "c": [jnum(x, 3) for x in fr["Close"]],
@@ -1120,6 +1150,7 @@ def main():
         log("  Control GBp", uk["sym"], "mcap Yahoo", uk["mcap"], "· acciones×precio/100", round(uk["acciones"] * uk["precio"] / 100))
     log("Monedas:", {c: round(v, 4) for c, v in fx.items() if not c.startswith("_")}, "· con mcap_usd:", sum(1 for r in rows if r.get("mcap_usd")))
     log("Historial de múltiplos (ficha de tesis):", NVH[0], "valores · con datos para DCF:", sum(1 for x in rows if x.get("acciones")))
+    log("Resultados por momento de publicación (fase 18; a antes de abrir, c tras el cierre, s en sesión, ? sin hora fiable):", json.dumps(MOMENTOS, ensure_ascii=False))
     stats = {}
     for reg, sub in (("Todos", rows), ("EE. UU.", [r for r in rows if r["region"] == "EE. UU."]),
                      ("Europa", [r for r in rows if r["region"] == "Europa"]),

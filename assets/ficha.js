@@ -931,12 +931,26 @@ function decision(c, o) {
   </div>`;
 }
 /* 15a · Próximo evento: resultados, BPA esperado y reacción del precio al día siguiente en los últimos 8 (velas del gráfico) */
+/* Fase 18 · la reacción se mide según el momento de la publicación (5.º campo de ev.ern; reglas en
+   claude/opciones-f18-reglas.md): «c» tras el cierre → cierre del día frente al del día siguiente; «a» antes de la
+   apertura o «s» en sesión → cierre de la sesión anterior frente al del día; «?» o sin dato → cierre de la sesión anterior
+   frente al de la siguiente (dos sesiones, marcado). Si la fecha no es de sesión, se toma la sesión que corresponde. */
+function reaccionUna(t, c, f, mo) {
+  let k = 0; while (k < t.length && t[k] < f) k++;                 /* k: primera sesión con fecha ≥ f */
+  const hay = k < t.length && t[k] === f;
+  let i, j;
+  if (mo === "c") { i = hay ? k : k - 1; j = i + 1; }             /* tras el cierre: reacciona la sesión siguiente */
+  else if (mo === "a" || mo === "s") { j = k; i = k - 1; }        /* antes de abrir o en sesión: reacciona la propia */
+  else { i = k - 1; j = hay ? k + 1 : k; mo = "?"; }              /* sin hora: dos sesiones */
+  if (i < 0 || j >= t.length || !(c[i] > 0) || !(c[j] > 0)) return null;
+  return { v: (c[j] / c[i] - 1) * 100, mo, desde: t[i], hasta: t[j] };
+}
 function reacciones(d) {
   const t = d.t || [], c = d.c || [], out = [];
-  (d.ev?.ern || []).forEach(([f, est, rep]) => {
-    const i = t.indexOf(f);
-    if (i < 0 || i + 1 >= t.length || !(c[i] > 0)) return;
-    out.push({ f, est, rep, v: (c[i + 1] / c[i] - 1) * 100 });   /* resultados tras el cierre: cierre del día siguiente frente al del día */
+  (d.ev?.ern || []).forEach(([f, est, rep, , mo]) => {
+    if (!f || f > (t[t.length - 1] || "")) return;
+    const r = reaccionUna(t, c, f, mo);
+    if (r) out.push({ f, est, rep, ...r });
   });
   return out.slice(-8);
 }
@@ -989,12 +1003,12 @@ async function mountEvento(sym) {
   const conDato = ern.filter((x) => x[0] < hoy && x[1] != null && x[2] != null), bat = conDato.filter((x) => x[2] >= x[1]).length;
   const sinDato = ern.filter((x) => x[0] < hoy && x[2] == null).length;
   const mx = Math.max(5, ...ab);
-  const barras = R.length ? `<div class="ev-bars" role="img" aria-label="Reacción del precio al día siguiente de sus últimos resultados">${R.map((x) => `<div><b class="${x.v >= 0 ? "pos" : "neg"}">${sgn(x.v, 1)}</b><i class="${x.v >= 0 ? "p" : "n"}" style="height:${Math.max(3, (Math.abs(x.v) / mx) * 64).toFixed(0)}px"></i><span>${esc(x.f.slice(2, 7))}</span></div>`).join("")}</div>` : "";
+  const barras = R.length ? `<div class="ev-bars" role="img" aria-label="Reacción del precio a sus últimos resultados">${R.map((x) => `<div><b class="${x.v >= 0 ? "pos" : "neg"}">${sgn(x.v, 1)}</b><i class="${x.v >= 0 ? "p" : "n"}" style="height:${Math.max(3, (Math.abs(x.v) / mx) * 64).toFixed(0)}px"></i><span>${esc(x.f.slice(2, 7))}</span></div>`).join("")}</div>` : "";
   el.innerHTML = `<div class="ev-k">
       <div><div class="hint">Próximos resultados</div><b>${nx ? fmtDate(nx) : "sin fecha"}</b>${next?.[1] != null ? `<div class="hint">BPA esperado ${nf(next[1], 2)}</div>` : ""}</div>
       <div><div class="hint">Movimiento habitual (${R.length} últimos)</div><b class="num">${R.length ? nf(mediana(ab), 1) + " %" : "—"}</b>${R.length ? `<div class="hint">mediana · media ${nf(ab.reduce((a, b) => a + b, 0) / ab.length, 1)} %</div>` : ""}</div>
       <div><div class="hint">Batió el BPA esperado</div><b class="num">${conDato.length ? `${bat} de ${conDato.length}` : "—"}</b><div class="hint">trimestres con dato${sinDato ? ` · ${sinDato} sin BPA real en la fuente` : ""}</div></div></div>
-    ${barras}<div class="hint">Reacción: cierre del día siguiente a los resultados frente al del día (en %). Lo que pagan las opciones por este evento: fase 15b.</div>`;
+    ${barras}<div class="hint">Reacción (en %) según la hora de publicación: tras el cierre, del cierre del día al del siguiente; antes de la apertura, del cierre anterior al del día${R.some((x) => x.mo === "?") ? `; sin hora fiable en la fuente (${R.filter((x) => x.mo === "?").length} de ${R.length}), dos sesiones: del cierre anterior al del día siguiente` : ""}. Lo que pagan las opciones por este evento: fase 18.</div>`;
 }
 /* Ra4 · contexto del Radar y de la Red en el Informe (no cambia ninguna cifra) */
 function exLinea(ex, nombre) {
