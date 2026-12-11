@@ -1555,3 +1555,8 @@ body.wsp-off .wsp>.wsp-tg{display:block;width:100%;padding:12px 0;margin:0}
 .mk-tach{text-decoration:line-through;color:var(--muted)}
 .mk-av{color:var(--neg);font-size:11.5px}
 .mk-cmp td{white-space:normal}
+/* 18 · opciones del evento */
+.op-k{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:10px 0 6px;padding-top:8px;border-top:1px dashed var(--line)}
+.op-tbl td,.op-tbl th{white-space:normal}
+.op-src{margin-top:4px}
+@media (max-width:640px){.op-k{grid-template-columns:1fr}}

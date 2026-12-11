@@ -487,6 +487,33 @@ def v_mercado(d, prev):
     return f"{c.get('con_dato')} de {c.get('universo')} valores con dato · consenso {c.get('con_consenso')} · objetivo usable {c.get('objetivo_usable')} · {n} ficheros"
 
 
+def v_opciones(d, prev):
+    """Fase 18: opciones del evento (resumen y un fichero por valor con lectura vigente en data/o). Reglas: claude/opciones-f18-reglas.md."""
+    check_generado(d, "opciones.json", max_days=4)
+    c = d.get("cobertura") or {}
+    for k in ("con_resultados_30d", "leidos", "fiables"):
+        check(isinstance(c.get(k), int) and c[k] >= 0, f"opciones.json: cobertura sin «{k}»")
+    check(c.get("fiables", 0) <= c.get("leidos", 0) <= c.get("con_resultados_30d", 0), "opciones.json: cobertura incoherente")
+    ahora, n = now().isoformat(), 0
+    for p in sorted(Path(DATA, "o").glob("*.json")) if Path(DATA, "o").exists() else []:
+        x = json.load(open(p, encoding="utf-8"))
+        n += 1
+        check(x.get("fiable") is True, f"opciones: {p.stem} publicado sin ser fiable")
+        check(isinstance(x.get("f"), str) and x["f"][:19] <= ahora[:19], f"opciones: {p.stem} fecha de lectura inválida")
+        v, fr, mo = x.get("venc"), x.get("fecha_res"), x.get("momento")
+        check(v and fr and (v > fr or (v == fr and mo in ("a", "s"))), f"opciones: {p.stem} vencimiento {v} no recoge los resultados del {fr} ({mo})")
+        pr, st, mv = x.get("precio"), x.get("straddle"), x.get("mov")
+        check(pr and pr > 0 and st and st > 0 and mv and abs(mv - 100 * st / pr) < 0.05, f"opciones: {p.stem} movimiento implícito incoherente")
+        for leg in ("call", "put"):
+            g = x.get(leg) or {}
+            check(g.get("bid", 0) > 0 and g.get("ask", 0) >= g["bid"] and (g.get("oi") or 0) >= 100, f"opciones: {p.stem} {leg} no cumple las reglas de fiabilidad")
+        pr_ = {q["nivel"]: q["prob"] for q in x.get("probs") or []}
+        check(all(0 <= q <= 100 for q in pr_.values()) and len(pr_) == 6, f"opciones: {p.stem} probabilidades fuera de rango")
+        check(pr_.get(5, 0) >= pr_.get(10, 0) >= pr_.get(15, 0) and pr_.get(-5, 0) >= pr_.get(-10, 0) >= pr_.get(-15, 0),
+              f"opciones: {p.stem} probabilidades no decrecen con la distancia")
+    return f"{c.get('fiables')} fiables de {c.get('leidos')} leídos ({c.get('con_resultados_30d')} con resultados en 30 días) · {n} ficheros"
+
+
 RULES = {
     "macro.json": v_macro,
     "universe.json": v_universe,
@@ -507,6 +534,7 @@ RULES = {
     "estrategia.json": v_estrategia,
     "esef.json": v_esef,
     "mercado.json": v_mercado,
+    "opciones.json": v_opciones,
     "smart.json": v_smart,
     "lab.json": v_lab,
     "fund_cache.json": v_dict("fund_cache.json"),

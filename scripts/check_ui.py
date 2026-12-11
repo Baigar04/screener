@@ -910,6 +910,37 @@ def mercado_f17(pg, base):
             check(f"17 {x['sym']}: un solo objetivo en el informe (el de los datos del mercado)", media in tg, f"{media} · {tg[:80]}")
 
 
+def opciones_f18(pg, base):
+    """Fase 18: la reacción dice cómo se midió; el bloque de opciones sale con su etiqueta fija o con el motivo de no salir."""
+    pg.set_viewport_size({"width": 1440, "height": 900})
+    pg.goto(base + "#/hoy")
+    pg.wait_for_timeout(1200)
+    info = pg.evaluate("""(async () => {
+        const u = await fetch('data/universe.json').then(r => r.json());
+        const res = await fetch('data/opciones.json').then(r => r.ok ? r.json() : null).catch(() => null);
+        let con = null;
+        for (const s of ['AVGO', 'ORCL', 'JPM', 'AAPL', ...u.filas.filter(x => x.resultados).map(x => x.sym).slice(0, 400)]) {
+            const o = await fetch('data/o/' + encodeURIComponent(s.replace('/', '_')) + '.json').then(r => r.ok ? r.json() : null).catch(() => null);
+            if (o && u.filas.some(x => x.sym === s)) { con = { sym: s, mov: o.mov }; break; }
+        }
+        return { cob: res && res.cobertura, con };
+    })()""")
+    if info["cob"]:
+        print(f"     OPCIONES cobertura: {info['cob']}", flush=True)
+    for sym in dict.fromkeys(([info["con"]["sym"]] if info["con"] else []) + ["AAPL"]):
+        pg.goto(base + "#/empresa/" + sym)
+        pg.wait_for_selector("#view .dc", timeout=60000)
+        pg.wait_for_timeout(3500)
+        t = pg.text_content("#fevt") or ""
+        check(f"18 {sym}: la reacción dice cómo se midió (hora de publicación)", "según la hora de publicación" in t, t[-160:])
+        o = pg.text_content("#fopc") or ""
+        if info["con"] and sym == info["con"]["sym"]:
+            mov = f"{info['con']['mov']:.1f}".replace(".", ",")
+            check(f"18 {sym}: opciones con etiqueta fija y el movimiento del fichero", "no lo que pasará" in o and mov in o, o[:140])
+        else:
+            check(f"18 {sym}: opciones con dato o con el motivo de no tenerlo", "no lo que pasará" in o or "sin cadena fiable" in o, o[:140])
+
+
 def europa_f13(pg, base):
     """Fase 13: un valor europeo con cuentas ESEF muestra la tabla y su historia de múltiplos anual."""
     pg.goto(base + "#/hoy")
@@ -1032,7 +1063,7 @@ def main():
         errs = []
         where = ["inicio"]
         pg.on("pageerror", lambda e: errs.append(f"{where[0]}: {e}"))
-        for fn in (fichas, navegacion, movil, fase2, tanda2, fase5, fase6, fase7, fase9, diseno1, diseno3, ranking, grafico, riesgo, geopolitica, escenarios, r1, r2, r3, r4, radar, contagio, ra4, fuentes, interfaz_f4, interfaz_f5, riesgo_f6, anchos, cartera_n, multiplos_f9, robustez_f10, area_vieja, europa_f13, informe_15a, stress_f16, mercado_f17):
+        for fn in (fichas, navegacion, movil, fase2, tanda2, fase5, fase6, fase7, fase9, diseno1, diseno3, ranking, grafico, riesgo, geopolitica, escenarios, r1, r2, r3, r4, radar, contagio, ra4, fuentes, interfaz_f4, interfaz_f5, riesgo_f6, anchos, cartera_n, multiplos_f9, robustez_f10, area_vieja, europa_f13, informe_15a, stress_f16, mercado_f17, opciones_f18):
             try:
                 fn(pg, base)
             except Exception as e:  # noqa: BLE001

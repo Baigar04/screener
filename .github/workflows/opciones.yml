@@ -1,0 +1,55 @@
+name: Opciones del evento (fase 18)
+# Cadena de opciones de los valores de EE. UU. con resultados en ≤ 30 días: movimiento implícito y probabilidades
+# (Natenberg, apéndice B). Se lee en sesión de EE. UU. (fuera de ella la compra y la venta salen a 0).
+# Caché en la rama «opciones»; la publicación diaria de las 21:45 copia los ficheros. Reglas: claude/opciones-f18-reglas.md.
+on:
+  workflow_dispatch:
+    inputs:
+      minutos:
+        description: "Tope de minutos de lectura"
+        default: "30"
+      solo:
+        description: "Solo estos valores, separados por comas (prueba; no guarda)"
+        default: ""
+  schedule:
+    - cron: "5 19 * * 1-5"   # 19:05 UTC = 14:05 (invierno) o 15:05 (verano) en Nueva York; antes de la publicación de las 21:45
+permissions:
+  contents: write
+concurrency:
+  group: opciones
+  cancel-in-progress: false
+jobs:
+  opciones:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Recuperar la rama opciones y el universo publicado
+        run: |
+          mkdir -p data opciones
+          if git fetch -q --depth=1 origin opciones 2>/dev/null; then git --work-tree=opciones checkout FETCH_HEAD -- . 2>/dev/null || true; fi
+          for f in opciones_cache.json opciones_registro.json; do [ -f "opciones/$f" ] && cp "opciones/$f" data/ || true; done
+          curl -fsSL "https://baigar04.github.io/screener/data/universe.json" -o data/universe.json
+      - name: Leer la cadena de opciones
+        env:
+          OPCIONES_MIN: ${{ inputs.minutos || '30' }}
+          OPCIONES_SOLO: ${{ inputs.solo || '' }}
+        run: python scripts/fetch_opciones.py
+      - name: Validar antes de guardar
+        run: '[ -f data/opciones.json ] && python scripts/validate.py --solo opciones.json || echo "Sin lectura (fuera de sesión)"'
+      - name: Guardar en la rama opciones
+        if: (inputs.solo == '' || inputs.solo == null) && hashFiles('data/opciones.json') != ''
+        run: |
+          rm -rf opciones/* && mkdir -p opciones/o
+          cp data/opciones.json data/opciones_cache.json data/opciones_registro.json opciones/ && (cp data/o/*.json opciones/o/ 2>/dev/null || true)
+          ( cd opciones && rm -rf .git && git init -q && git checkout -q -b opciones
+            git remote add origin "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git"
+            printf "# Opciones del evento (fase 18)\n\nGenerado por .github/workflows/opciones.yml con scripts/fetch_opciones.py. Reglas: claude/opciones-f18-reglas.md.\n" > LEEME.md
+            git add -A
+            git -c user.name="github-actions[bot]" -c user.email="41898729+github-actions[bot]@users.noreply.github.com" commit -q -m "Opciones $(date -u +%FT%H:%M)"
+            git push -q -f origin opciones )

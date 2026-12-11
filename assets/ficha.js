@@ -1008,7 +1008,30 @@ async function mountEvento(sym) {
       <div><div class="hint">Próximos resultados</div><b>${nx ? fmtDate(nx) : "sin fecha"}</b>${next?.[1] != null ? `<div class="hint">BPA esperado ${nf(next[1], 2)}</div>` : ""}</div>
       <div><div class="hint">Movimiento habitual (${R.length} últimos)</div><b class="num">${R.length ? nf(mediana(ab), 1) + " %" : "—"}</b>${R.length ? `<div class="hint">mediana · media ${nf(ab.reduce((a, b) => a + b, 0) / ab.length, 1)} %</div>` : ""}</div>
       <div><div class="hint">Batió el BPA esperado</div><b class="num">${conDato.length ? `${bat} de ${conDato.length}` : "—"}</b><div class="hint">trimestres con dato${sinDato ? ` · ${sinDato} sin BPA real en la fuente` : ""}</div></div></div>
-    ${barras}<div class="hint">Reacción (en %) según la hora de publicación: tras el cierre, del cierre del día al del siguiente; antes de la apertura, del cierre anterior al del día${R.some((x) => x.mo === "?") ? `; sin hora fiable en la fuente (${R.filter((x) => x.mo === "?").length} de ${R.length}), dos sesiones: del cierre anterior al del día siguiente` : ""}. Lo que pagan las opciones por este evento: fase 18.</div>`;
+    ${barras}<div id="fopc"></div><div class="hint">Reacción (en %) según la hora de publicación: tras el cierre, del cierre del día al del siguiente; antes de la apertura, del cierre anterior al del día${R.some((x) => x.mo === "?") ? `; sin hora fiable en la fuente (${R.filter((x) => x.mo === "?").length} de ${R.length}), dos sesiones: del cierre anterior al del día siguiente` : ""}. Lo que pagan las opciones por este evento: arriba, si hay cadena fiable.</div>`;
+  mountOpciones(sym, R.length ? mediana(ab) : null, R.length);
+}
+/* 18 · Opciones del evento (data/o/<SYM>.json): movimiento implícito del straddle en el dinero y probabilidades neutrales
+   al riesgo (Natenberg, ap. B, p. 449). Reglas en claude/opciones-f18-reglas.md: solo se publica una cadena fiable y
+   vigente (≤ 1 día hábil); si no, se dice por qué no hay dato. Es lo que pagan las opciones, no lo que pasará. */
+const MOMENTO = { a: "antes de la apertura", c: "tras el cierre", s: "en sesión", "?": "hora no confirmada" };
+async function mountOpciones(sym, habitual, nReac = 0) {
+  const el = document.getElementById("fopc"); if (!el) return;
+  let o = null;
+  try { const r = await fetch(`data/o/${encodeURIComponent(sym.replace("/", "_"))}.json`, { cache: "no-cache" }); if (r.ok) o = await r.json(); } catch { o = null; }
+  if (!document.body.contains(el)) return;
+  if (!o || !o.fiable) { el.innerHTML = '<div class="hint op-no">Opciones: sin cadena fiable para los próximos resultados (solo EE. UU., con resultados en 30 días y precios de compra y venta suficientes).</div>'; return; }
+  const cur = esc(o.mon || ""), P = (q) => (o.probs || []).find((x) => x.nivel === q);
+  const cel = (q) => { const x = P(q); return x ? `<td class="num">${x.prob > 0 && x.prob < 1 ? "< 1" : nf(x.prob, 0)} %${x.aprox ? "*" : ""}</td>` : "<td>—</td>"; };
+  const ratio = habitual && nReac >= 4 ? o.mov / habitual : null;   /* con menos de 4 reacciones la mediana no dice nada */
+  el.innerHTML = `<div class="op-k">
+      <div><div class="hint">Movimiento que pagan las opciones</div><b class="num">± ${nf(o.mov, 1)} %</b><div class="hint">${nf(o.rango[0], 2)}-${nf(o.rango[1], 2)} ${cur}</div></div>
+      <div><div class="hint">Frente al habitual</div><b class="num">${ratio == null ? "—" : nf(ratio, 2) + " veces"}</b><div class="hint">${ratio == null ? `pocas reacciones previas (${nReac})` : `mediana de ${nReac} reacciones: ${nf(habitual, 1)} %`}</div></div>
+      <div><div class="hint">Resultados</div><b>${fmtDate(o.fecha_res)}</b><div class="hint">${MOMENTO[o.momento] || "hora no confirmada"}${o.estimada ? " · fecha estimada" : ""}</div></div></div>
+    <div class="rsk-scroll"><table class="ui-tbl op-tbl"><thead><tr><th>Probabilidad al vencimiento (${fmtDate(o.venc)})</th><th>±5 %</th><th>±10 %</th><th>±15 %</th></tr></thead><tbody>
+      <tr><td>Por encima de +n %</td>${cel(5)}${cel(10)}${cel(15)}</tr>
+      <tr><td>Por debajo de −n %</td>${cel(-5)}${cel(-10)}${cel(-15)}</tr></tbody></table></div>
+    <div class="hint op-src">Lo que pagan las opciones, no lo que pasará. Straddle ${nf(o.strike, 2)} (call ${nf(o.call.mid, 2)} + put ${nf(o.put.mid, 2)}) sobre ${nf(o.precio, 2)} ${cur}; volatilidad implícita ${nf(100 * o.iv_straddle, 0)} %; probabilidades neutrales al riesgo con la volatilidad de cada precio de ejercicio (Natenberg, apéndice B)${(o.probs || []).some((x) => x.aprox) ? "; * con la volatilidad del straddle por falta de dato en ese precio" : ""}. Cadena leída el ${fmtDate(o.f.slice(0, 10))} a las ${esc(o.f.slice(11, 16))} UTC · ${esc((o.fuente || "Yahoo").replace(/\.$/, ""))}.</div>`;
 }
 /* Ra4 · contexto del Radar y de la Red en el Informe (no cambia ninguna cifra) */
 function exLinea(ex, nombre) {
