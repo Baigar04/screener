@@ -901,11 +901,11 @@ function decision(c, o) {
   /* 3 · mercado frente a nosotros: misma fecha (12 meses); la comparación completa llega con la 15b */
   const E = o.E && !o.E.na ? o.E : null, b = E?.S?.[1], b12 = b?.px > 0 && E.k != null ? b.px * (1 + E.k / 100) : null;
   const tgt = r.precio_objetivo > 0 ? r.precio_objetivo : null;
-  const mkt = `<table class="ft inf-t"><thead><tr><th></th><th>Mercado</th><th>Nosotros</th></tr></thead><tbody>
-      <tr><td>Valor a 12 meses</td><td>${tgt ? `Objetivo medio ${nf(tgt, 2)} ${cur} (<span class="${tgt >= r.precio ? "pos" : "neg"}">${sgn((tgt / r.precio - 1) * 100, 0)} %</span>)${r.n_analistas ? ` · ${r.n_analistas} analistas` : ""}` : "Sin objetivo publicado"}</td>
+  const mkt = `<div class="rsk-scroll"><table class="ft inf-t mk-cmp"><thead><tr><th></th><th>Mercado</th><th>Nosotros</th></tr></thead><tbody>
+      <tr><td>Valor a 12 meses</td><td id="fmkt-tgt">${tgt ? `Objetivo medio ${nf(tgt, 2)} ${cur} (<span class="${tgt >= r.precio ? "pos" : "neg"}">${sgn((tgt / r.precio - 1) * 100, 0)} %</span>)${r.n_analistas ? ` · ${r.n_analistas} analistas` : ""}` : "Sin objetivo publicado"}</td>
         <td>${b12 ? `${nf(b12, 2)} ${cur} (<span class="${b12 >= r.precio ? "pos" : "neg"}">${sgn((b12 / r.precio - 1) * 100, 0)} %</span>): escenario base de hoy (${nf(b.px, 2)}) llevado a 12 meses al ${nf(E.k, 1)} %` : "Sin escenario base"}</td></tr>
-      <tr><td>Veces el beneficio</td><td>${r.per_fwd > 0 ? `Precio / beneficio previsto: ${nf(r.per_fwd, 1)}×` : "—"}</td><td>${r.per > 0 ? `Precio / beneficio pasado: ${nf(r.per, 1)}×` : "—"}</td></tr></tbody></table>
-    <div class="hint">El objetivo de los analistas es un precio a 12 meses, normalmente un múltiplo del beneficio previsto «ajustado»; nuestro escenario es un flujo de caja descontado con cuentas contables. Fuente del objetivo: Yahoo. Consenso, revisiones y cambios de los bancos: fase 15b.</div>`;
+      <tr><td>Veces el beneficio</td><td>${r.per_fwd > 0 ? `Precio / beneficio previsto: ${nf(r.per_fwd, 1)}×` : "—"}</td><td>${r.per > 0 ? `Precio / beneficio pasado: ${nf(r.per, 1)}×` : "—"}</td></tr></tbody></table></div>
+    <div class="hint">El objetivo de los analistas es un precio a 12 meses, normalmente un múltiplo del beneficio previsto «ajustado»; nuestro escenario es un flujo de caja libre descontado, que hoy no descuenta los pagos en acciones ni la dilución. La comparación completa (misma escala, mismo beneficio, desglose de la diferencia) llega con la fase 19.</div>`;
   /* 8 · señales de mercado: técnico con los mismos precios que el gráfico */
   const tec = `<table class="ft inf-t"><tbody>
       <tr><td>Técnico</td><td><b class="${r.veredicto === "Alcista" ? "pos" : r.veredicto === "Bajista" ? "neg" : ""}">${esc(r.veredicto || "—")}</b>${r.motivo_tec ? ` · <span class="hint">${esc(r.motivo_tec)}</span>` : ""}</td></tr>
@@ -921,7 +921,7 @@ function decision(c, o) {
       <div class="inf-2"><div><div class="apu-s">Qué la cambiaría</div><ul class="inf-ul">${o.inv.map((x) => `<li>${x}</li>`).join("")}</ul></div>
         <div>${boxTamano(r, o)}<div class="hint">${o.P ? (o.P.ok ? `Probabilidad de batir a su índice en 12 meses: ${nf(o.P.p, 0)} % (validada).` : `Probabilidad de batir a su índice en 12 meses: ${nf(o.P.M.base_hoy, 0)} % (tasa base; el modelo da ${nf(o.P.p, 0)} %, sin ventaja demostrada).`) : ""}</div></div></div>`, "Qué invalidaría la tesis · tamaño por riesgo")}
     ${blk("2", "Próximo evento", `<div id="fevt"><div class="skel" style="height:90px"></div></div>`, "resultados y reacciones históricas")}
-    ${blk("3", "Mercado frente a nosotros", mkt, "misma fecha: 12 meses")}
+    ${blk("3", "Mercado frente a nosotros", `<div id="fmkt"><div class="skel" style="height:160px"></div></div><div class="apu-s" style="margin-top:10px">Nosotros frente al mercado</div>${mkt}`, "qué espera el mercado · fuente y fecha")}
     ${blk("5", "Lista de comprobación", `<div class="dc-cs">${filas}</div>`, "8 criterios · reglas fijas")}
     ${blk("6", "Valoración · Precio frente a escenarios a 5 años", escenBar(o.E, r), "valor por acción según sus cuentas")}
     ${blk("7", "Riesgo", o.riesgo, "stress test, su bolsa, balance, geopolítica")}
@@ -942,6 +942,43 @@ function reacciones(d) {
 }
 window.SCRReacciones = reacciones;
 const mediana = (xs) => { const s = [...xs].sort((a, b) => a - b), m = s.length >> 1; return s.length ? (s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2) : null; };
+/* 17 · Datos del mercado (data/m/<SYM>.json): consenso, revisiones, objetivo, cambios de bancos y sorpresas.
+   Reglas fijas en claude/mercado-f17-reglas.md: todo es «estimado (consenso)» salvo las sorpresas; un dato de más de
+   10 días no se muestra; un objetivo «roto» o «dudoso» se tacha y no se usa; los cambios a revisar se marcan. */
+const MK_CADUCA = 10;
+const mkMoney = (v, cur) => (v == null ? "—" : Math.abs(v) >= 1e9 ? `${nf(v / 1e9, 1)} mil M` : Math.abs(v) >= 1e6 ? `${nf(v / 1e6, 0)} M` : nf(v, 0)) + (cur ? ` ${esc(cur)}` : "");
+const mkPct = (v, d = 1) => (v == null ? "—" : `<span class="${v >= 0 ? "pos" : "neg"}">${sgn(v, d)} %</span>`);
+async function mountMercado(sym) {
+  const el = document.getElementById("fmkt"); if (!el) return;
+  let m = null;
+  try { const r = await fetch(`data/m/${encodeURIComponent(sym.replace("/", "_"))}.json`, { cache: "no-cache" }); if (r.ok) m = await r.json(); } catch { m = null; }
+  if (!document.body.contains(el)) return;
+  if (!m) { el.innerHTML = '<div class="hint">Sin datos del mercado para este valor todavía (se renuevan por turnos: todo el universo cada pocos días).</div>'; return; }
+  const edad = Math.round((Date.now() - new Date(m.f + "T00:00:00Z")) / 864e5);
+  if (edad > MK_CADUCA) { el.innerHTML = `<div class="hint">Datos del mercado caducados (del ${fmtDate(m.f)}): no se muestran.</div>`; return; }
+  const cb = esc(m.mon_bpa || m.mon || ""), cp = esc(m.mon === "GBp" ? "p" : m.mon || "");
+  const per = { "0q": "Trimestre actual", "+1q": "Trimestre siguiente", "0y": "Año fiscal actual", "+1y": "Año fiscal siguiente" };
+  const filasB = Object.keys(per).filter((p) => m.bpa?.[p]).map((p) => { const [a, lo, hi, n, g] = m.bpa[p], rv = m.rev?.[p] || {};
+    return `<tr><td>${per[p]}</td><td class="num">${nf(a, 2)}</td><td class="num">${nf(lo, 2)} – ${nf(hi, 2)}</td><td class="num">${n ?? "—"}</td><td class="num">${mkPct(g != null ? g * 100 : null, 0)}</td><td class="num">${mkPct(rv.r30)}</td><td class="num">${mkPct(rv.r90)}</td><td class="num">${rv.sube30 != null ? `↑${rv.sube30} ↓${rv.baja30}` : "—"}</td></tr>`; }).join("");
+  const filasV = ["0q", "0y"].filter((p) => m.ventas?.[p]).map((p) => { const [a, , , n, g] = m.ventas[p];
+    return `<tr><td>Ventas · ${per[p].toLowerCase()}</td><td class="num">${mkMoney(a, cb)}</td><td class="num">${mkPct(g != null ? g * 100 : null, 0)}</td><td class="num">${n ?? "—"}</td></tr>`; }).join("");
+  const o = m.obj || {}, P = m.precio_ref, rep = o.reparto, totR = rep ? rep.reduce((a, b) => a + (b || 0), 0) : 0;
+  const objTxt = o.media == null ? "Sin precio objetivo publicado" : `<span class="${o.usable ? "" : "mk-tach"}">Objetivo medio <b>${nf(o.media, 2)} ${cp}</b>${P ? ` (${mkPct((o.media / P - 1) * 100, 0)} sobre ${nf(P, 2)})` : ""} · mediana ${nf(o.mediana, 2)} · rango ${nf(o.min, 2)} – ${nf(o.max, 2)}${o.n ? ` · ${o.n} analistas` : ""}</span>`;
+  const repTxt = totR ? `Recomendaciones (${totR}): ${["compra fuerte", "compra", "mantener", "venta", "venta fuerte"].map((t, i) => rep[i] ? `${rep[i]} ${t}` : "").filter(Boolean).join(" · ")}${o.rec_media ? ` · media ${nf(o.rec_media, 2)} (1 = compra fuerte, 5 = venta fuerte)` : ""}` : "";
+  const avO = (o.avisos || []).map((a) => `<div class="mk-av">⚠ ${esc(a)}</div>`).join("");
+  const camb = (m.cambios || []).slice(0, 8).map(([f, b, de, a, acc, ant, nu, av]) => `<tr><td class="num">${fmtDate(f)}</td><td>${esc(b)}</td><td>${de && de !== a ? `${esc(de)} → ` : ""}${esc(a || "—")}</td><td class="num">${ant ? nf(ant, 0) + " → " : ""}${nu ? nf(nu, 0) : "—"}</td><td>${av ? `<span class="mk-av">⚠ ${esc(av)}</span>` : ""}</td></tr>`).join("");
+  const retraso = m.ult_cambio && m.cambios_retraso ? `<div class="hint">El último cambio que da la fuente es del ${fmtDate(m.ult_cambio)}: puede ir con retraso y no recoger cambios recientes publicados en prensa.</div>` : "";
+  const sor = (m.sorpresas || []).map(([q, a, e, s]) => `<span>${esc(q.slice(0, 7))}: ${nf(a, 2)} frente a ${nf(e, 2)} ${s != null ? `(${sgn(s, 1)} %)` : ""}</span>`).join(" · ");
+  const tc = document.getElementById("fmkt-tgt");   /* un solo objetivo en todo el informe: el de los datos del mercado */
+  if (tc) tc.innerHTML = o.usable && P ? `Objetivo medio ${nf(o.media, 2)} ${cp} (${mkPct((o.media / P - 1) * 100, 0)})${o.n ? ` · ${o.n} analistas` : ""} · ${fmtDate(m.f)}` : o.media != null ? `Objetivo no usable (${esc((o.avisos || [])[0] || "")})` : "Sin objetivo publicado";
+  el.innerHTML = `<div class="hint mk-src">Fuente: ${esc(m.fuente || "Yahoo")} · datos del ${fmtDate(m.f)} · todo es <b>estimado (consenso)</b> salvo las sorpresas, que son observadas${m.mon_bpa && m.mon && m.mon_bpa !== m.mon && !(m.mon === "GBp" && m.mon_bpa === "GBP") ? ` · el BPA está en ${cb} y la cotización en ${cp}` : ""}</div>
+    <div class="mk-obj">${objTxt}${avO}<div class="hint">${repTxt}</div></div>
+    ${filasB ? `<div class="rsk-scroll"><table class="ft inf-t"><thead><tr><th>BPA esperado</th><th class="num">Media</th><th class="num">Rango</th><th class="num">Analistas</th><th class="num">Crec.</th><th class="num">Revisión 30 d</th><th class="num">90 d</th><th class="num">Revisiones 30 d</th></tr></thead><tbody>${filasB}</tbody></table></div>` : '<div class="hint">Sin consenso de BPA.</div>'}
+    ${filasV ? `<table class="ft inf-t"><thead><tr><th>Ventas esperadas</th><th class="num">Media</th><th class="num">Crec.</th><th class="num">Analistas</th></tr></thead><tbody>${filasV}</tbody></table>` : ""}
+    <div class="apu-s" style="margin-top:8px">Cambios de los bancos · 90 días</div>
+    ${camb ? `<div class="rsk-scroll"><table class="ft inf-t"><tbody>${camb}</tbody></table></div>` : `<div class="hint">${m.tiene?.cambios ? "Ningún cambio en los últimos 90 días." : "La fuente no da cambios de bancos para este valor (solo los tiene en EE. UU.)."}</div>`}${retraso}
+    ${sor ? `<div class="hint" style="margin-top:6px"><b>Sorpresas de BPA (observadas):</b> ${sor}</div>` : ""}`;
+}
 async function mountEvento(sym) {
   const el = document.getElementById("fevt"); if (!el) return;
   let d; try { d = await window.SCRChart.loadPrices(sym); } catch { el.innerHTML = '<div class="hint">Sin datos de resultados.</div>'; return; }
@@ -1086,7 +1123,7 @@ function after(F) {
   if (F.tab === "grafico") K().mountChart(F.sym);
   if (F.tab === "movimientos") K().mountNews(F.sym);
   if (F.tab === "informe" || F.tab === "evidencia" || !F.tab) mountCatal(F.sym);
-  if (F.tab === "informe" || !F.tab) mountEvento(F.sym);
+  if (F.tab === "informe" || !F.tab) { mountEvento(F.sym); mountMercado(F.sym); }
   if (F.tab === "cuentas" && window.SCRMult) {
     const el = document.getElementById("fmult");
     if (el && c.us) window.SCRMult.mount(el, c.r, c.q, K().E.uni.filas);

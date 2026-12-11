@@ -1549,3 +1549,9 @@ body.wsp-off .wsp>.wsp-tg{display:block;width:100%;padding:12px 0;margin:0}
 /* fase 13 · cuentas ESEF */
 .esef-box{margin:12px 22px 0}
 @media (max-width:640px){.esef-box{margin:12px 10px 0}}
+/* 17 · datos del mercado */
+.mk-src{margin-bottom:6px}
+.mk-obj{margin:4px 0 8px}
+.mk-tach{text-decoration:line-through;color:var(--muted)}
+.mk-av{color:var(--neg);font-size:11.5px}
+.mk-cmp td{white-space:normal}

@@ -873,6 +873,41 @@ def stress_f16(pg, base):
         check(f"16 {info['sym']}: crisis estimada marcada en el informe ({info['est']} de {info['n']} valores con 2008 estimada)", "estimado" in t, info["sym"])
 
 
+def mercado_f17(pg, base):
+    """Fase 17: datos del mercado con fuente y fecha, un solo precio objetivo en el informe y cobertura del universo."""
+    pg.set_viewport_size({"width": 1440, "height": 900})
+    pg.goto(base + "#/hoy")
+    pg.wait_for_timeout(1500)
+    info = pg.evaluate("""(async () => {
+        const res = await fetch('data/mercado.json').then(r => r.ok ? r.json() : null).catch(() => null);
+        const u = await fetch('data/universe.json').then(r => r.json());
+        const pref = ['AVGO', 'JPM', 'SAN.MC', 'AAPL', 'MC.PA', 'ASML.AS'], syms = [...pref, ...u.filas.map(x => x.sym)];
+        const out = [];
+        for (const s of syms) {
+            if (out.length >= 3) break;
+            const m = await fetch('data/m/' + encodeURIComponent(s.replace('/', '_')) + '.json').then(r => r.ok ? r.json() : null).catch(() => null);
+            if (m && u.filas.some(x => x.sym === s) && !out.some(x => x.sym === s)) out.push({ sym: s, f: m.f, media: m.obj && m.obj.media, usable: m.obj && m.obj.usable });
+        }
+        return { cob: res && res.cobertura, gen: res && res.generado, muestras: out };
+    })()""")
+    if not info["cob"]:
+        check("17: mercado.json publicado", False, "sin mercado.json")
+        return
+    c = info["cob"]
+    print(f"     MERCADO cobertura: {c}", flush=True)
+    check("17: cobertura del universo con datos del mercado", c["con_dato"] >= 0.3 * c["universo"], f"{c['con_dato']} de {c['universo']}")
+    for x in info["muestras"]:
+        pg.goto(base + "#/empresa/" + x["sym"])
+        pg.wait_for_selector("#view .dc", timeout=60000)
+        pg.wait_for_timeout(3500)
+        t = pg.text_content("#fmkt") or ""
+        check(f"17 {x['sym']}: bloque con fuente y fecha", "Fuente:" in t and "datos del" in t and "estimado (consenso)" in t, t[:120])
+        tg = pg.text_content("#fmkt-tgt") or ""
+        if x["usable"]:
+            media = f"{x['media']:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+            check(f"17 {x['sym']}: un solo objetivo en el informe (el de los datos del mercado)", media in tg, f"{media} · {tg[:80]}")
+
+
 def europa_f13(pg, base):
     """Fase 13: un valor europeo con cuentas ESEF muestra la tabla y su historia de múltiplos anual."""
     pg.goto(base + "#/hoy")
@@ -995,7 +1030,7 @@ def main():
         errs = []
         where = ["inicio"]
         pg.on("pageerror", lambda e: errs.append(f"{where[0]}: {e}"))
-        for fn in (fichas, navegacion, movil, fase2, tanda2, fase5, fase6, fase7, fase9, diseno1, diseno3, ranking, grafico, riesgo, geopolitica, escenarios, r1, r2, r3, r4, radar, contagio, ra4, fuentes, interfaz_f4, interfaz_f5, riesgo_f6, anchos, cartera_n, multiplos_f9, robustez_f10, area_vieja, europa_f13, informe_15a, stress_f16):
+        for fn in (fichas, navegacion, movil, fase2, tanda2, fase5, fase6, fase7, fase9, diseno1, diseno3, ranking, grafico, riesgo, geopolitica, escenarios, r1, r2, r3, r4, radar, contagio, ra4, fuentes, interfaz_f4, interfaz_f5, riesgo_f6, anchos, cartera_n, multiplos_f9, robustez_f10, area_vieja, europa_f13, informe_15a, stress_f16, mercado_f17):
             try:
                 fn(pg, base)
             except Exception as e:  # noqa: BLE001
