@@ -169,7 +169,8 @@ def registrar(reg, filas, cache):
         except ValueError:
             continue
         if 0 <= (d - TODAY).days <= 3 and (r["sym"], d.isoformat()) not in hechos and c["bpa"].get("0q"):
-            reg.append({"sym": r["sym"], "fecha": d.isoformat(), "foto": TODAY.isoformat(), "bpa": c["bpa"]["0q"][0], "n": c["bpa"]["0q"][3],
+            ult_q = max([x[0] for x in c.get("sorpresas") or []], default=None)   # último trimestre ya publicado en la foto
+            reg.append({"sym": r["sym"], "fecha": d.isoformat(), "foto": TODAY.isoformat(), "ult_q": ult_q, "bpa": c["bpa"]["0q"][0], "n": c["bpa"]["0q"][3],
                         "ventas": (c["ventas"].get("0q") or [None])[0], "real": None, "sorpresa": None})
             nuevos += 1
     for x in reg:
@@ -179,8 +180,9 @@ def registrar(reg, filas, cache):
         d = date.fromisoformat(x["fecha"])
         if d > TODAY:
             continue
-        # el trimestre que se publicó: el último cierre fiscal dentro de los 120 días anteriores a la fecha de resultados
-        cands = [s for s in c.get("sorpresas") or [] if d - timedelta(days=120) <= date.fromisoformat(s[0]) < d]
+        # el trimestre que se publicó: uno POSTERIOR al último que ya estaba en la foto (si no, aún no ha salido) y
+        # con cierre fiscal dentro de los 120 días anteriores a la fecha de resultados
+        cands = [s for s in c.get("sorpresas") or [] if d - timedelta(days=120) <= date.fromisoformat(s[0]) < d and (x.get("ult_q") is None or s[0] > x["ult_q"])]
         if cands:
             s = cands[-1]
             x["real"], x["trimestre"] = s[1], s[0]
@@ -217,6 +219,8 @@ def main():
     cpath, rpath = DATA / "mercado_cache.json", DATA / "mercado_registro.json"
     cache = json.loads(cpath.read_text()).get("valores", {}) if cpath.exists() else {}
     reg = json.loads(rpath.read_text()).get("registro", []) if rpath.exists() else []
+    # 11-dic: las fotos del primer llenado no guardaban «ult_q» y podían completarse con el trimestre anterior; se descartan
+    reg = [x for x in reg if "ult_q" in x]
     cola = prioridad(filas, cache)[:MAX_N]
     log(f"Universo {len(filas)} · en caché {len(cache)} · por renovar hoy {len(cola)} · tope {MAX_MIN} min")
     t0, ok, fallos, seguidos, esperas = time.time(), 0, 0, 0, 0

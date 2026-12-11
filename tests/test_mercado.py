@@ -51,6 +51,8 @@ def test_leer_y_registro():
     reg = []
     assert M.registrar(reg, fila, cache) == (1, 0) and reg[0]["bpa"] == 3.83
     assert M.registrar(reg, fila, cache) == (0, 0)          # no duplica ni reescribe
-    reg[0]["fecha"] = "2026-12-09"                          # simula que ya pasó
+    reg[0]["fecha"] = "2026-12-09"                          # simula que ya pasó, pero la fuente aún no trae un trimestre nuevo
+    assert M.registrar(reg, [{"sym": "AVGO", "resultados": "2026-12-09"}], cache) == (0, 0) and reg[0]["real"] is None
+    reg[0]["ult_q"] = "2026-07-31"                          # la foto se hizo cuando el último publicado era el de julio
     n, c = M.registrar(reg, [{"sym": "AVGO", "resultados": "2026-12-09"}], cache)
     assert c == 1 and reg[0]["real"] == 3.91 and reg[0]["trimestre"] == "2026-10-31"
