@@ -1,5 +1,5 @@
 {
- "generado": "2026-12-11T02:49:55+00:00",
+ "generado": "2026-12-11T07:04:37+00:00",
  "ficheros": {
   "macro.json": {
    "estado": "ok",
@@ -7,9 +7,9 @@
   },
   "universe.json": {
    "estado": "ok",
-   "detalle": "4312 valores · 4293/4304 precios al día · en cuarentena 1: AGXI (volatilidad fuera de rango (1153.5))",
+   "detalle": "4312 valores · 4292/4303 precios al día · en cuarentena 1: AGXI (volatilidad fuera de rango (1153.4))",
    "cuarentena": {
-    "AGXI": "volatilidad fuera de rango (1153.5)"
+    "AGXI": "volatilidad fuera de rango (1153.4)"
    }
   },
   "sectors.json": {
@@ -30,7 +30,7 @@
   },
   "amplitud.json": {
    "estado": "ok",
-   "detalle": "EE. UU.: 44.4 % > SMA50, Europa: 61.3 % > SMA50"
+   "detalle": "EE. UU.: 34.3 % > SMA50, Europa: 60.8 % > SMA50"
   },
   "insiders.json": {
    "estado": "ok",
@@ -38,15 +38,15 @@
   },
   "risk.json": {
    "estado": "ok",
-   "detalle": "11 bolsas · 0 validadas · S&P 500 17.3 % · Nasdaq 100 22.9 % · Euro Stoxx 50 29.9 % · DAX 24.5 %"
+   "detalle": "11 bolsas · 0 validadas · S&P 500 17.3 % · Nasdaq 100 22.9 % · Euro Stoxx 50 29.7 % · DAX 25.0 %"
   },
   "geo.json": {
    "estado": "ok",
-   "detalle": "GPR 119.0 (p78) · 44 países · 2 pistas · 4030 valores"
+   "detalle": "GPR 119.0 (p78) · 44 países · 2 pistas · 4028 valores"
   },
   "stress.json": {
    "estado": "ok",
-   "detalle": "12 escenarios · 11 bolsas · 4101 valores · 11 divisas"
+   "detalle": "12 escenarios · 11 bolsas · 4099 valores · 11 divisas"
   },
   "prob.json": {
    "estado": "ok",
@@ -62,7 +62,7 @@
   },
   "red.json": {
    "estado": "ok",
-   "detalle": "9 enlaces · 674 10-K leídos · pendientes 0"
+   "detalle": "9 enlaces · 678 10-K leídos · pendientes 0"
   },
   "fuentes.json": {
    "estado": "ok",
@@ -78,7 +78,7 @@
   },
   "mercado.json": {
    "estado": "ok",
-   "detalle": "315 de 4321 valores con dato · consenso 291 · objetivo usable 284 · 315 ficheros"
+   "detalle": "1905 de 4315 valores con dato · consenso 1748 · objetivo usable 1674 · 1905 ficheros"
   },
   "smart.json": {
    "estado": "ok",
@@ -94,7 +94,7 @@
   },
   "news_cache.json": {
    "estado": "ok",
-   "detalle": "4388 entradas"
+   "detalle": "4387 entradas"
   },
   "sec_cache.json": {
    "estado": "ok",
