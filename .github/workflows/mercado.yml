@@ -1,0 +1,54 @@
+name: Datos del mercado (fase 17)
+# Consenso, revisiones, precio objetivo, cambios de bancos y sorpresas por valor (Yahoo, uso personal).
+# Caché en la rama «mercado»; la publicación diaria copia los ficheros. Reglas: claude/mercado-f17-reglas.md.
+on:
+  workflow_dispatch:
+    inputs:
+      minutos:
+        description: "Tope de minutos de lectura"
+        default: "35"
+      solo:
+        description: "Solo estos valores, separados por comas (prueba)"
+        default: ""
+  schedule:
+    - cron: "41 5 * * *"
+permissions:
+  contents: write
+concurrency:
+  group: mercado
+  cancel-in-progress: false
+jobs:
+  mercado:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Recuperar la rama mercado y el universo publicado
+        run: |
+          mkdir -p data mercado
+          if git fetch -q --depth=1 origin mercado 2>/dev/null; then git --work-tree=mercado checkout FETCH_HEAD -- . 2>/dev/null || true; fi
+          for f in mercado_cache.json mercado_registro.json; do [ -f "mercado/$f" ] && cp "mercado/$f" data/ || true; done
+          curl -fsSL "https://baigar04.github.io/screener/data/universe.json" -o data/universe.json
+      - name: Leer datos del mercado
+        env:
+          MERCADO_MIN: ${{ inputs.minutos || '35' }}
+          MERCADO_SOLO: ${{ inputs.solo || '' }}
+        run: python scripts/fetch_mercado.py
+      - name: Validar antes de guardar
+        run: python scripts/validate.py --solo mercado.json
+      - name: Guardar en la rama mercado
+        if: inputs.solo == '' || inputs.solo == null
+        run: |
+          rm -rf mercado/* && mkdir -p mercado/m
+          cp data/mercado.json data/mercado_cache.json data/mercado_registro.json mercado/ && cp data/m/*.json mercado/m/
+          ( cd mercado && rm -rf .git && git init -q && git checkout -q -b mercado
+            git remote add origin "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git"
+            printf "# Datos del mercado (fase 17)\n\nGenerado por .github/workflows/mercado.yml con scripts/fetch_mercado.py. Reglas: claude/mercado-f17-reglas.md.\n" > LEEME.md
+            git add -A
+            git -c user.name="github-actions[bot]" -c user.email="41898729+github-actions[bot]@users.noreply.github.com" commit -q -m "Mercado $(date -u +%FT%H:%M)"
+            git push -q -f origin mercado )

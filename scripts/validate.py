@@ -15,6 +15,7 @@ import os
 import re
 import sys
 import urllib.request
+from pathlib import Path
 from datetime import datetime, timedelta, timezone
 
 DATA = os.environ.get("VALIDATE_DATA_DIR") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data")
@@ -456,6 +457,36 @@ def v_esef(d, prev):
     return f"{len(S)} valores europeos con cuentas ESEF · pendientes {d.get('pendientes', 0)}"
 
 
+def v_mercado(d, prev):
+    """Fase 17: datos del mercado (resumen y un fichero por valor en data/m). Reglas: claude/mercado-f17-reglas.md."""
+    check_generado(d, "mercado.json", max_days=3)
+    c = d.get("cobertura") or {}
+    for k in ("universo", "con_dato", "con_consenso", "con_objetivo", "objetivo_usable"):
+        check(isinstance(c.get(k), int) and c[k] >= 0, f"mercado.json: cobertura sin «{k}»")
+    check(c.get("con_dato", 0) <= c.get("universo", 0), "mercado.json: más valores con dato que en el universo")
+    if prev and (prev.get("cobertura") or {}).get("con_dato"):
+        check(c["con_dato"] >= 0.8 * prev["cobertura"]["con_dato"], f"mercado.json: cobertura {c['con_dato']} frente a {prev['cobertura']['con_dato']} publicada")
+    hoy, n, sin_fecha = now().date().isoformat(), 0, []
+    for p in sorted(Path(DATA, "m").glob("*.json")) if Path(DATA, "m").exists() else []:
+        x = json.load(open(p, encoding="utf-8"))
+        n += 1
+        f = x.get("f")
+        if not (isinstance(f, str) and len(f) == 10 and f <= hoy):
+            sin_fecha.append(p.stem)
+            continue
+        for k in ("bpa", "ventas"):
+            for per, v in (x.get(k) or {}).items():
+                check(isinstance(v, list) and len(v) == 5 and (v[3] is None or v[3] >= 0), f"mercado: {p.stem} {k} {per} con formato inesperado")
+        o = x.get("obj") or {}
+        check(isinstance(o.get("avisos"), list), f"mercado: {p.stem} objetivo sin lista de avisos")
+        if o.get("usable"):   # un objetivo usable nunca rompe las reglas fijas
+            check(o.get("media") is not None and (o.get("min") is None or o.get("max") is None or o["min"] <= o["media"] <= o["max"]), f"mercado: {p.stem} objetivo usable incoherente")
+        for ch in x.get("cambios") or []:
+            check(isinstance(ch, list) and len(ch) == 8 and ch[0] <= hoy, f"mercado: {p.stem} cambio de banco con formato o fecha inválidos")
+    check(not sin_fecha, f"mercado: {len(sin_fecha)} valores sin fecha de extracción válida ({', '.join(sin_fecha[:5])})")
+    return f"{c.get('con_dato')} de {c.get('universo')} valores con dato · consenso {c.get('con_consenso')} · objetivo usable {c.get('objetivo_usable')} · {n} ficheros"
+
+
 RULES = {
     "macro.json": v_macro,
     "universe.json": v_universe,
@@ -475,6 +506,7 @@ RULES = {
     "fuentes.json": v_fuentes,
     "estrategia.json": v_estrategia,
     "esef.json": v_esef,
+    "mercado.json": v_mercado,
     "smart.json": v_smart,
     "lab.json": v_lab,
     "fund_cache.json": v_dict("fund_cache.json"),
@@ -508,6 +540,10 @@ def load_json_bytes(b):
 
 
 def main():
+    if "--solo" in sys.argv:   # p. ej. el flujo de la fase 17 valida solo su fichero antes de guardarlo
+        solo = sys.argv[sys.argv.index("--solo") + 1]
+        for k in [k for k in RULES if k != solo]:
+            RULES.pop(k)
     report, failed = {}, []
     restore = set()
     prev_cache = {}
