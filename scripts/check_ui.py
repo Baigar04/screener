@@ -906,8 +906,9 @@ def mercado_f17(pg, base):
         check(f"17 {x['sym']}: bloque con fuente y fecha", "Fuente:" in t and "datos del" in t and "estimado (consenso)" in t, t[:120])
         tg = pg.text_content("#fmkt-tgt") or ""
         if x["usable"]:
-            media = f"{x['media']:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
-            check(f"17 {x['sym']}: un solo objetivo en el informe (el de los datos del mercado)", media in tg, f"{media} · {tg[:80]}")
+            # sin separador de miles: el formato español no agrupa los números de 4 cifras (2064,12) y sí los de 5 (12.064,12)
+            media = f"{x['media']:.2f}".replace(".", ",")
+            check(f"17 {x['sym']}: un solo objetivo en el informe (el de los datos del mercado)", media in tg.replace(".", ""), f"{media} · {tg[:80]}")
 
 
 def opciones_f18(pg, base):
