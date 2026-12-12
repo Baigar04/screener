@@ -942,6 +942,54 @@ def opciones_f18(pg, base):
             check(f"18 {sym}: opciones con dato o con el motivo de no tenerlo", "no lo que pasará" in o or "sin cadena fiable" in o, o[:140])
 
 
+def lectura_f19(pg, base):
+    """Fase 19: cada bloque abre con su lectura (negrita), las tablas van plegadas y cada frase coincide con su dato.
+    Las frases que solo dependen de la fila del universo (técnico) se comprueban en todo el universo."""
+    pg.set_viewport_size({"width": 1440, "height": 900})
+    pg.goto(base + "#/empresa/AAPL")
+    pg.wait_for_selector("#view .dc", timeout=60000)
+    U = pg.evaluate("""(async () => {
+        const u = await fetch('data/universe.json').then(r => r.json());
+        let mal = [], n = 0;
+        for (const r of u.filas) {
+            if (!r.veredicto) continue;
+            n++;
+            const t = window.SCRLectura.lecTecnico(r).replace(/<[^>]+>/g, '');
+            const ok = t.includes('Técnico ' + r.veredicto.toLowerCase()) && (r.sobre_mm200 == null || t.includes(r.sobre_mm200 === true ? 'precio sobre' : 'precio bajo'))
+                && (r.rsi == null || (r.rsi > 70 ? t.includes('sobrecompra') : r.rsi < 30 ? t.includes('sobreventa') : t.includes('sin extremos')));
+            if (!ok) mal.push(r.sym);
+        }
+        return { n, mal: mal.slice(0, 5), nmal: mal.length };
+    })()""")
+    check("19: la frase técnica coincide con su dato en todo el universo", U["n"] > 0 and U["nmal"] == 0, f"{U['n']} valores · contradicciones {U['nmal']} {U['mal']}")
+    for sym in ("AVGO", "AAPL", "JPM", "ASML.AS"):
+        pg.goto(base + "#/empresa/" + sym)
+        try:
+            pg.wait_for_selector("#view .dc", timeout=60000)
+        except Exception:  # noqa: BLE001
+            check(f"19 {sym}: informe cargado", False, "no carga"); continue
+        pg.wait_for_timeout(4500)
+        d = pg.evaluate("""() => {
+            const bl = [...document.querySelectorAll('#view .dc .dc-b')];
+            const res = bl.map(b => ({ t: b.querySelector('h2')?.innerText || '', lec: !!b.querySelector('.lec b'), abiertas: [...b.querySelectorAll('details.lec-det[open]')].length,
+                sueltas: [...b.querySelectorAll('table')].filter(t => !t.closest('details.lec-det')).length }));
+            const txt = (id) => (document.getElementById(id)?.innerText || '');
+            return { res, b6: bl.find(b => /Valoración/.test(b.querySelector('h2')?.innerText || ''))?.querySelector('h2')?.innerText || '',
+                     lec3: txt('fmkt-lec'), nos12: +document.getElementById('fmkt')?.dataset.nos12 || null, lec5: bl[3]?.querySelector('.lec')?.innerText || '',
+                     bien: [...document.querySelectorAll('#view .dc .dc-s')].filter(x => x.textContent.trim() === 'BIEN').length, ncrit: document.querySelectorAll('#view .dc .dc-s').length };
+        }""")
+        sin = [x["t"] for x in d["res"] if not x["lec"]]
+        check(f"19 {sym}: cada bloque abre con su lectura en negrita", not sin, f"sin lectura: {sin}")
+        check(f"19 {sym}: tablas plegadas en «Ver detalle»", all(x["sueltas"] == 0 and x["abiertas"] == 0 for x in d["res"]), str([(x['t'][:12], x['sueltas']) for x in d['res'] if x['sueltas']]))
+        check(f"19 {sym}: el bloque 6 dice «valor hoy y a 12 meses»", "valor hoy y a 12 meses" in d["b6"], d["b6"])
+        check(f"19 {sym}: la lista dice cuántos criterios están bien", f"{d['bien']} de {d['ncrit']} criterios" in d["lec5"], d["lec5"][:80])
+        m = pg.evaluate(f"fetch('data/m/{sym}.json').then(r => r.ok ? r.json() : null).catch(() => null)")
+        o = (m or {}).get("obj") or {}
+        if o.get("usable") and d["nos12"]:
+            esperado = "más recorrido" if o["media"] > d["nos12"] else "menos recorrido"
+            check(f"19 {sym}: la frase del mercado coincide con objetivo frente a nuestro valor", esperado in d["lec3"], d["lec3"][:120])
+
+
 def europa_f13(pg, base):
     """Fase 13: un valor europeo con cuentas ESEF muestra la tabla y su historia de múltiplos anual."""
     pg.goto(base + "#/hoy")
@@ -989,6 +1037,7 @@ def riesgo_f6(pg, base):
     ok = "Tamaño de posición" in t and ("Límite:" in t or "no se sugiere" in t)
     check("Fase 6: tamaño de posición en Decisión", ok)
     if pg.locator("[data-capref]").count():
+        pg.evaluate("document.querySelectorAll('details.lec-det').forEach(d => d.open = true)")   # 19: el tamaño va plegado en el bloque 1
         pg.fill("[data-capref]", "20000")
         pg.dispatch_event("[data-capref]", "change")
         pg.wait_for_timeout(1200)
@@ -1064,7 +1113,7 @@ def main():
         errs = []
         where = ["inicio"]
         pg.on("pageerror", lambda e: errs.append(f"{where[0]}: {e}"))
-        for fn in (fichas, navegacion, movil, fase2, tanda2, fase5, fase6, fase7, fase9, diseno1, diseno3, ranking, grafico, riesgo, geopolitica, escenarios, r1, r2, r3, r4, radar, contagio, ra4, fuentes, interfaz_f4, interfaz_f5, riesgo_f6, anchos, cartera_n, multiplos_f9, robustez_f10, area_vieja, europa_f13, informe_15a, stress_f16, mercado_f17, opciones_f18):
+        for fn in (fichas, navegacion, movil, fase2, tanda2, fase5, fase6, fase7, fase9, diseno1, diseno3, ranking, grafico, riesgo, geopolitica, escenarios, r1, r2, r3, r4, radar, contagio, ra4, fuentes, interfaz_f4, interfaz_f5, riesgo_f6, anchos, cartera_n, multiplos_f9, robustez_f10, area_vieja, europa_f13, informe_15a, stress_f16, mercado_f17, opciones_f18, lectura_f19):
             try:
                 fn(pg, base)
             except Exception as e:  # noqa: BLE001
