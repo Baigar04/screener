@@ -829,7 +829,7 @@ const LB = (t, cls = "") => `<b${cls ? ` class="${cls}"` : ""}>${t}</b>`;
 const lecP = (html) => `<p class="lec">${html}</p>`;
 const lecDet = (html, n = "Ver detalle") => `<details class="lec-det"><summary>${n}</summary><div class="lec-det-b">${html}</div></details>`;
 function lecTecnico(r) {
-  if (!r || !r.veredicto) return "Sin lectura técnica (faltan precios).";
+  if (!r || !r.veredicto) return `${LB("Sin lectura técnica")} (faltan precios).`;
   const v = r.veredicto.toLowerCase(), cv = r.veredicto === "Alcista" ? "pos" : r.veredicto === "Bajista" ? "neg" : "";
   const mm = r.sobre_mm200 == null ? "" : r.sobre_mm200 === true ? `, con el precio ${LB("sobre", "pos")} su media de 200 sesiones` : `, con el precio ${LB("bajo", "neg")} su media de 200 sesiones`;
   const rsi = r.rsi == null ? "" : r.rsi > 70 ? `; ${LB(`RSI ${nf(r.rsi, 0)}: sobrecompra`, "warn")}, el impulso puede agotarse` : r.rsi < 30 ? `; ${LB(`RSI ${nf(r.rsi, 0)}: sobreventa`, "warn")}, el impulso puede girar` : `; RSI ${nf(r.rsi, 0)}, sin extremos`;
@@ -848,7 +848,7 @@ function lecLista(cr) {
   return t;
 }
 function lecValor(E, precio, cur) {
-  if (!E || E.na) return `Sin valoración por flujo de caja (${esc(E?.na || "sin datos")}).`;
+  if (!E || E.na) return `${LB("Sin valoración por flujo de caja")} (${esc(E?.na || "sin datos")})${E?.na === "financiera" ? ": en bancos y aseguradoras el flujo de caja libre no mide el negocio; mira la valoración frente a su sector y su historia" : ""}.`;
   const b = E.S[1];
   if (!(b.px > 0)) return `Con estos supuestos el escenario base sale ${LB("negativo", "neg")}: la deuda pesa más que el flujo de caja; el método mide mal este valor.`;
   const up = b.up, cls = up >= 15 ? "pos" : up <= -15 ? "neg" : "";
@@ -863,7 +863,7 @@ function lecValor(E, precio, cur) {
 function lecRiesgo(w, B, T) {
   const p = [];
   if (w && w.v != null) p.push(`En su peor escenario (${esc(w.e.etiqueta || w.e.nombre)}${w.q === 0.5 ? ", estimado" : ""}) ${w.v < 0 ? "caería" : "subiría"} un ${LB(`${nf(Math.abs(w.v), 0)} %`, w.ver === "Rompe" ? "neg" : w.ver === "Tensión" ? "warn" : "")}${w.ref != null ? `, frente al ${sgn(w.ref, 0)} % de su bolsa` : ""}.`);
-  else p.push("Sin stress test (historia de precios insuficiente).");
+  else p.push(`${LB("Sin stress test")} (historia de precios insuficiente).`);
   if (B?.ver) p.push(`Con el beneficio −30 % su balance ${LB(B.ver === "Aguanta" ? "aguanta" : B.ver === "Tensión" ? "entra en tensión" : "rompe", B.ver === "Aguanta" ? "pos" : B.ver === "Tensión" ? "warn" : "neg")}.`);
   if (T) p.push(`Por tanto, tamaño máximo ${LB(`${nf(T.p * 100, 1)} %`)} de la cartera (límite: ${esc(T.lim)}${T.alerta ? "; su bolsa en alerta, la mitad" : ""}).`);
   return p.join(" ");
@@ -882,9 +882,9 @@ function lecEvento(x) {
 }
 function lecMercado(m, nos12, cur) {
   /* m: datos del mercado (data/m) o null; nos12: nuestro valor a 12 meses */
-  if (!m) return "Sin datos del mercado para este valor todavía.";
+  if (!m) return `${LB("Sin datos del mercado")} para este valor todavía.`;
   const o = m.obj || {}, P = m.precio_ref, p = [];
-  if (o.media == null) p.push("Ningún analista publica precio objetivo en la fuente.");
+  if (o.media == null) p.push(`${LB("Ningún analista")} publica precio objetivo en la fuente.`);
   else if (!o.usable) p.push(`El objetivo medio de la fuente ${LB("no es fiable", "warn")} (${esc((o.avisos || [])[0] || "aviso")}): no se compara.`);
   else {
     const ua = P ? (o.media / P - 1) * 100 : null;

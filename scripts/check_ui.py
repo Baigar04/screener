@@ -827,7 +827,9 @@ def informe_15a(pg, base):
         pg.wait_for_timeout(3500)
         t = pg.text_content("#view .dc") or ""
         orden = ["Conclusión", "Próximo evento", "Mercado frente a nosotros", "Lista de comprobación", "Valoración", "Riesgo", "Señales de mercado"]
-        pos = [t.find(x) for x in orden]
+        # 19: las frases de lectura usan estas palabras («Valoración por flujo…», «En riesgo…»); el orden se mide en los títulos
+        tit = pg.eval_on_selector_all("#view .dc .dc-b > header h2", "els => els.map(e => e.textContent)")
+        pos = [next((i for i, h in enumerate(tit) if x in h), -1) for x in orden]
         check(f"15a {sym}: bloques en el orden fijo", all(p >= 0 for p in pos) and pos == sorted(pos), str(pos))
         check(f"15a {sym}: «Qué la cambiaría» y «Tamaño de posición» una sola vez", t.count("Qué la cambiaría") == 1 and t.count("Tamaño de posición") == 1)
         hoy = pg.evaluate("new Date().toISOString().slice(0, 10)")

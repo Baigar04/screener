@@ -72,3 +72,11 @@ def test_riesgo_y_resumen():
     assert "caería un 45 %" in t and "rompe" in t and "Por tanto, tamaño máximo 3,4 %" in t
     r = js(f"lecResumen({{label:'Vigilar', cls:'warn', valor:'según sus cuentas vale X', w:{w}, B:{{ver:'Aguanta'}}, T:{{p:0.05}}, tec:'Alcista'}})")
     assert 'id="flec-mkt"' in r and 'id="flec-evt"' in r and txt(r).startswith("Vigilar. Según sus cuentas") and "Técnico alcista" in txt(r)
+
+
+def test_sin_dato_siempre_con_negrita():
+    """19: incluso sin datos, cada lectura lleva su frase clave en negrita (falló en JPM, financiera, el 12-dic)."""
+    for e in ("lecTecnico({})", "lecValor({na:'financiera'}, 100, 'USD')", "lecMercado(null)", "lecMercado({obj:{}, precio_ref:100}, null, 'USD')",
+              "lecRiesgo(null, null, null)", "lecEvento({nReac:0})", "lecLista([])"):
+        assert "<b" in js(e), e
+    assert "flujo de caja libre no mide" in txt(js("lecValor({na:'financiera'}, 100, 'USD')"))
