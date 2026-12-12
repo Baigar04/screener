@@ -12,6 +12,7 @@ on:
         default: ""
   schedule:
     - cron: "41 3 * * *"   # 03:41-04:56 UTC: hueco sin otros flujos que lean Yahoo (histórico no corre de 3 a 5; publicación a las 21:45)
+    - cron: "17 5 * * *"   # 17-r · reserva: GitHub a veces retrasa o no lanza la de las 03:41 (11-dic: salió a las 20:08); solo lee si hoy no se ha leído
 permissions:
   contents: write
 concurrency:
@@ -34,15 +35,26 @@ jobs:
           if git fetch -q --depth=1 origin mercado 2>/dev/null; then git --work-tree=mercado checkout FETCH_HEAD -- . 2>/dev/null || true; fi
           for f in mercado_cache.json mercado_registro.json; do [ -f "mercado/$f" ] && cp "mercado/$f" data/ || true; done
           curl -fsSL "https://baigar04.github.io/screener/data/universe.json" -o data/universe.json
+      - name: ¿Toca leer? (17-r)
+        id: toca
+        run: |
+          # Una programada no lee si ya se leyó hoy (la otra hora ya lo hizo) ni si GitHub la lanzó después de las 12:00 UTC
+          # (se solaparía con las opciones de las 19:05 y con la publicación). Las lanzadas a mano leen siempre.
+          hoy=$(date -u +%F); hora=$(date -u +%H); gen=$(python3 -c "import json;print(json.load(open('mercado/mercado.json')).get('generado','')[:10])" 2>/dev/null || echo "")
+          if [ "${{ github.event_name }}" = "schedule" ] && { [ "$gen" = "$hoy" ] || [ "$hora" -ge 12 ]; }; then
+            echo "leer=no" >> "$GITHUB_OUTPUT"; echo "No se lee: última lectura $gen, hora $hora UTC (programada)"
+          else echo "leer=si" >> "$GITHUB_OUTPUT"; echo "Se lee: última lectura ${gen:-ninguna}, hora $hora UTC (${{ github.event_name }})"; fi
       - name: Leer datos del mercado
+        if: steps.toca.outputs.leer == 'si'
         env:
           MERCADO_MIN: ${{ inputs.minutos || '75' }}
           MERCADO_SOLO: ${{ inputs.solo || '' }}
         run: python scripts/fetch_mercado.py
       - name: Validar antes de guardar
+        if: steps.toca.outputs.leer == 'si'
         run: python scripts/validate.py --solo mercado.json
       - name: Guardar en la rama mercado
-        if: inputs.solo == '' || inputs.solo == null
+        if: steps.toca.outputs.leer == 'si' && (inputs.solo == '' || inputs.solo == null)
         run: |
           rm -rf mercado/* && mkdir -p mercado/m
           cp data/mercado.json data/mercado_cache.json data/mercado_registro.json mercado/ && cp data/m/*.json mercado/m/

@@ -56,3 +56,11 @@ def test_leer_y_registro():
     reg[0]["ult_q"] = "2026-07-31"                          # la foto se hizo cuando el último publicado era el de julio
     n, c = M.registrar(reg, [{"sym": "AVGO", "resultados": "2026-12-09"}], cache)
     assert c == 1 and reg[0]["real"] == 3.91 and reg[0]["trimestre"] == "2026-10-31"
+
+
+def test_alarma_dudosos_17r():
+    import fetch_mercado as M
+    assert M.alarmas({"dudoso": 75}, 1749) == []                    # 4,3 % (11-dic): sin alarma
+    a = M.alarmas({"dudoso": 100}, 1749)
+    assert len(a) == 1 and "5,7" not in a[0] and "5.7 %" in a[0]
+    assert M.alarmas({}, 0) == []

@@ -209,7 +209,18 @@ def resumen(cache, filas):
             "con_objetivo": sum(1 for c in vivos.values() if c["tiene"]["objetivo"]),
             "objetivo_usable": sum(1 for c in vivos.values() if c["obj"].get("usable")),
             "con_cambios": sum(1 for c in vivos.values() if c["tiene"]["cambios"]),
-            "avisos": av}
+            "avisos": av, "alarmas": alarmas(av, sum(1 for c in vivos.values() if c["tiene"]["objetivo"]))}
+
+
+ALARMA_DUDOSOS = 0.05   # 17-r: si más del 5 % de los objetivos son dudosos, la fuente puede haber empeorado (11-dic: 4,3 %)
+
+
+def alarmas(av, con_objetivo):
+    """Avisos para Borja: no bloquean la publicación, se anotan en mercado.json y en el registro de la validación."""
+    out = []
+    if con_objetivo and av.get("dudoso", 0) > ALARMA_DUDOSOS * con_objetivo:
+        out.append(f"objetivos dudosos {av['dudoso']} de {con_objetivo} ({100 * av['dudoso'] / con_objetivo:.1f} % > {100 * ALARMA_DUDOSOS:.0f} %): revisar la fuente")
+    return out
 
 
 def main():

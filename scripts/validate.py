@@ -464,6 +464,8 @@ def v_mercado(d, prev):
     for k in ("universo", "con_dato", "con_consenso", "con_objetivo", "objetivo_usable"):
         check(isinstance(c.get(k), int) and c[k] >= 0, f"mercado.json: cobertura sin «{k}»")
     check(c.get("con_dato", 0) <= c.get("universo", 0), "mercado.json: más valores con dato que en el universo")
+    for a in c.get("alarmas") or []:   # 17-r: aviso, no bloquea
+        print(f"ALARMA mercado.json: {a}", flush=True)
     if prev and (prev.get("cobertura") or {}).get("con_dato"):
         check(c["con_dato"] >= 0.8 * prev["cobertura"]["con_dato"], f"mercado.json: cobertura {c['con_dato']} frente a {prev['cobertura']['con_dato']} publicada")
     hoy, n, sin_fecha = now().date().isoformat(), 0, []
