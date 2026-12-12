@@ -40,3 +40,13 @@ def test_podcast_sin_link_usa_enclosure():
     <guid isPermaLink="false">abc-123</guid><enclosure url="https://traffic.megaphone.fm/x.mp3" type="audio/mpeg"/></item></channel></rss>"""
     p = piezas(x)
     assert len(p) == 1 and p[0][2] == "https://traffic.megaphone.fm/x.mp3"
+
+
+def test_titulo_canal_b1():
+    """B1: el registro dice qué canal resuelve cada fuente (RSS y Atom de YouTube)."""
+    import fetch_fuentes as F
+    rss = "<rss><channel><title><![CDATA[Odd Lots]]></title><item><title>Ep 1</title></item></channel></rss>"
+    atom = '<feed xmlns="http://www.w3.org/2005/Atom"><id>x</id><title>Bloomberg Television</title><entry><title>V</title></entry></feed>'
+    assert F.titulo_canal(rss) == "Odd Lots"
+    assert F.titulo_canal(atom) == "Bloomberg Television"
+    assert F.titulo_canal("<html></html>") is None

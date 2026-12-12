@@ -124,6 +124,15 @@ def palabras(s):
 RESUELTAS_V = 2   # súbela para obligar a resolver de nuevo todas las direcciones guardadas
 
 
+def titulo_canal(xml_txt):
+    """Nombre del canal o del programa que declara el propio feed (RSS <channel><title> o Atom <feed><title>)."""
+    m = re.search(r"<(?:channel|feed)\b[^>]*>.*?<title[^>]*>(.*?)</title>", xml_txt or "", re.S)
+    if not m:
+        return None
+    t = re.sub(r"<!\[CDATA\[|\]\]>", "", m.group(1)).strip()
+    return html.unescape(t)[:120] or None
+
+
 def resolver(f, cache):
     if f.get("rss"):
         return f["rss"]
@@ -203,7 +212,15 @@ def main():
             continue
         try:
             url = resolver(f, cache)
-            its = piezas(http_get(url, ua=UA, timeout=60))
+            xml = http_get(url, ua=UA, timeout=60)
+            its = piezas(xml)
+            canal = titulo_canal(xml)
+            log(f"      canal: {canal or '—'} · {url[:100]}")   # B1: qué canal resuelve cada fuente
+            if not its:
+                # B1 (11-dic-2026): un canal que responde sin ninguna pieza no es «ok» (Bloomberg Television salía así,
+                # apuntando a un canal vacío); cuenta como fallo y se vuelve a resolver la próxima vez
+                raise RuntimeError(f"el canal responde sin ninguna pieza ({canal or url[:60]})")
+            r["canal"] = canal
             r["ultimo"] = its[0][0].date().isoformat() if its else None
             r["items"] = [[d.isoformat(timespec="seconds"), t, link, res] for d, t, link, res in its if NOW - d <= timedelta(days=DIAS)][:MAX_ITEMS]
             r["estado"], r["fallos"] = "ok", 0
