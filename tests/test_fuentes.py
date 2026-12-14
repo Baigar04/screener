@@ -50,3 +50,12 @@ def test_titulo_canal_b1():
     assert F.titulo_canal(rss) == "Odd Lots"
     assert F.titulo_canal(atom) == "Bloomberg Television"
     assert F.titulo_canal("<html></html>") is None
+
+
+def test_canal_coincide_b1():
+    """B1 (15-dic): el canal encontrado tiene que llamarse como la fuente."""
+    assert F.canal_coincide("Bloomberg Technology", "Bloomberg Tech")
+    assert F.canal_coincide("Bloomberg Television", "Bloomberg Television")
+    assert not F.canal_coincide("Bloomberg Television", "미소 다이어리 : 미소맘 계정")
+    assert not F.canal_coincide("CNBC Television", None)
+    assert not F.canal_coincide("The News Channel", "Official TV News")   # solo palabras genéricas no cuentan

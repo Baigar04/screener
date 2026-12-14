@@ -121,7 +121,20 @@ def palabras(s):
     return set(re.findall(r"[a-z0-9']+", s))
 
 
-RESUELTAS_V = 2   # súbela para obligar a resolver de nuevo todas las direcciones guardadas
+GENERICAS = {"the", "and", "with", "from", "tv", "news", "official", "channel", "de", "la", "el", "los", "las", "y"}
+
+
+def canal_coincide(nombre, titulo):
+    """B1: el nombre de la fuente y el del canal comparten al menos una palabra propia (de 3 letras o más, no genérica).
+    «Bloomberg Technology» ↔ «Bloomberg Tech» sí; «Bloomberg Television» ↔ un canal coreano, no."""
+    if not titulo:
+        return False
+    a = {w for w in palabras(nombre) if len(w) >= 3 and w not in GENERICAS}
+    b = {w for w in palabras(titulo) if len(w) >= 3 and w not in GENERICAS}
+    return bool(a & b)
+
+
+RESUELTAS_V = 3   # súbela para obligar a resolver de nuevo todas las direcciones guardadas
 
 
 def titulo_canal(xml_txt):
@@ -167,7 +180,7 @@ def resolver(f, cache):
         url = mejor
     elif f.get("youtube"):
         hs = f["youtube"] if isinstance(f["youtube"], list) else [f["youtube"]]
-        m, last = None, None
+        url, last, vistos = None, None, []
         for h in hs:
             try:
                 page = http_get(f"https://www.youtube.com/@{h}", ua=UA, timeout=40, tries=1)
@@ -176,13 +189,19 @@ def resolver(f, cache):
                 m = (re.search(r'<link rel="canonical" href="https://www\.youtube\.com/channel/(UC[\w-]{22})"', page)
                      or re.search(r'"externalId":"(UC[\w-]{22})"', page)
                      or re.search(r'"channelId":"(UC[\w-]{22})"', page) or re.search(r"channel/(UC[\w-]{22})", page))
-                if m:
+                if not m:
+                    continue
+                cand = f"https://www.youtube.com/feeds/videos.xml?channel_id={m.group(1)}"
+                # B1 (15-dic-2026): el canal encontrado tiene que llamarse como la fuente; si no, se prueba el siguiente
+                t = titulo_canal(http_get(cand, ua=UA, timeout=40, tries=1))
+                vistos.append(f"@{h} → {t or '—'}")
+                if canal_coincide(f.get("canal") or f["nombre"], t):
+                    url = cand
                     break
             except Exception as e:  # noqa: BLE001
                 last = e
-        if not m:
-            raise RuntimeError(f"no se encuentra el canal ({', '.join('@' + h for h in hs)}): {str(last)[:60]}")
-        url = f"https://www.youtube.com/feeds/videos.xml?channel_id={m.group(1)}"
+        if not url:
+            raise RuntimeError(f"ningún canal se llama como la fuente ({'; '.join(vistos) or ', '.join('@' + h for h in hs)}){': ' + str(last)[:60] if last and not vistos else ''}")
     else:
         raise RuntimeError("sin dirección")
     cache[f["id"]] = url
@@ -216,6 +235,8 @@ def main():
             its = piezas(xml)
             canal = titulo_canal(xml)
             log(f"      canal: {canal or '—'} · {url[:100]}")   # B1: qué canal resuelve cada fuente
+            if f.get("youtube") and not canal_coincide(f.get("canal") or f["nombre"], canal):
+                raise RuntimeError(f"el canal guardado «{canal}» no se llama como la fuente")
             if not its:
                 # B1 (11-dic-2026): un canal que responde sin ninguna pieza no es «ok» (Bloomberg Television salía así,
                 # apuntando a un canal vacío); cuenta como fallo y se vuelve a resolver la próxima vez

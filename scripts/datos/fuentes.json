@@ -88,6 +88,7 @@
   {
    "id": "fed-video",
    "nombre": "Reserva Federal (vídeo)",
+   "canal": "Federal Reserve",
    "tipo": "video",
    "nivel": "A",
    "estrella": true,
@@ -100,6 +101,7 @@
   {
    "id": "bce-video",
    "nombre": "BCE (vídeo)",
+   "canal": "European Central Bank",
    "tipo": "video",
    "nivel": "A",
    "estrella": true,
@@ -122,7 +124,7 @@
    "estrella": false,
    "sector": "general",
    "idioma": "en",
-   "youtube": "BloombergTelevision",
+   "youtube": ["BloombergTelevision", "markets"],
    "web": "https://www.youtube.com/@BloombergTelevision",
    "por_que": "Mercados y entrevistas a directivos con redacción profesional."
   },
