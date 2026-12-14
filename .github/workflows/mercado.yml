@@ -12,16 +12,17 @@ on:
         default: ""
   schedule:
     - cron: "41 3 * * *"   # 03:41-04:56 UTC: hueco sin otros flujos que lean Yahoo (histórico no corre de 3 a 5; publicación a las 21:45)
-    - cron: "17 5 * * *"   # 17-r · reserva: GitHub a veces retrasa o no lanza la de las 03:41 (11-dic: salió a las 20:08); solo lee si hoy no se ha leído
+    - cron: "17 5 * * *"   # 17-r · reserva: GitHub a veces retrasa o no lanza la de las 03:41; solo lee si hoy no se ha leído
 permissions:
   contents: write
+  actions: read
 concurrency:
   group: mercado
   cancel-in-progress: false
 jobs:
   mercado:
     runs-on: ubuntu-latest
-    timeout-minutes: 100
+    timeout-minutes: 200
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -37,13 +38,25 @@ jobs:
           curl -fsSL "https://baigar04.github.io/screener/data/universe.json" -o data/universe.json
       - name: ¿Toca leer? (17-r)
         id: toca
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          # Una programada no lee si ya se leyó hoy (la otra hora ya lo hizo) ni si GitHub la lanzó después de las 12:00 UTC
-          # (se solaparía con las opciones de las 19:05 y con la publicación). Las lanzadas a mano leen siempre.
-          hoy=$(date -u +%F); hora=$(date -u +%H); gen=$(python3 -c "import json;print(json.load(open('mercado/mercado.json')).get('generado','')[:10])" 2>/dev/null || echo "")
-          if [ "${{ github.event_name }}" = "schedule" ] && { [ "$gen" = "$hoy" ] || [ "$hora" -ge 12 ]; }; then
-            echo "leer=no" >> "$GITHUB_OUTPUT"; echo "No se lee: última lectura $gen, hora $hora UTC (programada)"
-          else echo "leer=si" >> "$GITHUB_OUTPUT"; echo "Se lee: última lectura ${gen:-ninguna}, hora $hora UTC (${{ github.event_name }})"; fi
+          # 17-r (14-dic): una programada no lee si ya se leyó hoy. Ya no hay corte horario: GitHub lanza las programadas
+          # hasta 15 horas tarde (12 y 13-dic salieron a las 18-20 UTC y el corte de las 12:00 las saltó todas).
+          # En su lugar, si corre otro flujo que lee Yahoo (publicación u opciones), espera a que termine (hasta 90 min).
+          hoy=$(date -u +%F); gen=$(python3 -c "import json;print(json.load(open('mercado/mercado.json')).get('generado','')[:10])" 2>/dev/null || echo "")
+          if [ "${{ github.event_name }}" = "schedule" ] && [ "$gen" = "$hoy" ]; then
+            echo "leer=no" >> "$GITHUB_OUTPUT"; echo "No se lee: ya se leyó hoy ($gen)"; exit 0; fi
+          for i in $(seq 1 45); do
+            n=0
+            for wf in update.yml opciones.yml; do
+              k=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/$wf/runs?status=in_progress" --jq '.total_count' 2>/dev/null || echo 0)
+              n=$((n + k))
+            done
+            [ "$n" -eq 0 ] && break
+            echo "Corre otro flujo que lee Yahoo ($n): espera 2 min ($i/45)"; sleep 120
+          done
+          echo "leer=si" >> "$GITHUB_OUTPUT"; echo "Se lee: última lectura ${gen:-ninguna} (${{ github.event_name }}, $(date -u +%H:%M) UTC)"
       - name: Leer datos del mercado
         if: steps.toca.outputs.leer == 'si'
         env:
