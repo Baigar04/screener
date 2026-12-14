@@ -56,15 +56,32 @@ function inputs(r, d) {
    (error: Samsung +127 %) y pasa a ser el último ejercicio de las cuentas; el suelo de la beta sube de 0,5 a 0,8 porque con 0,5
    el descuento de valores defensivos europeos quedaba en el 6 % y daba valores desproporcionados; conversión de divisa añadida. */
 function histCaja(r, d) {
-  const fy = d?.sec?.fy, out = [];
+  /* fase 20: con cuentas de la SEC, flujo = operativo − inversión − pagos en acciones (si el ejercicio los da); s = pagos en
+     acciones (null sin dato); i y deuda = intereses y deuda del ejercicio (para el coste de la deuda del WACC) */
+  const fy = d?.sec?.fy, out = [], ok = (x) => typeof x === "number" && Number.isFinite(x);
   if (Array.isArray(fy) && fy.length >= 4) {
-    fy.slice().sort((a, b) => (a[0] < b[0] ? -1 : 1)).slice(-8).forEach((x) => { if (x[2] > 0 && x[7] != null && x[8] != null) out.push({ y: String(x[0]).slice(0, 4), v: x[2], f: x[7] - x[8] }); });
+    fy.slice().sort((a, b) => (String(a[0]) < String(b[0]) ? -1 : 1)).slice(-8).forEach((x) => {
+      if (ok(x[2]) && x[2] > 0 && ok(x[7]) && ok(x[8])) {
+        const sbc = ok(x[15]) && x[15] >= 0 ? x[15] : null;
+        out.push({ y: String(x[0]).slice(0, 4), v: x[2], f: x[7] - x[8] - (sbc || 0), s: sbc, i: ok(x[16]) && x[16] > 0 ? x[16] : null, deuda: ok(x[6]) ? x[6] : null });
+      }
+    });
     if (out.length >= 4) return { rows: out, src: "SEC 10-K" };
     out.length = 0;
   }
   const an = d?.anual || {};
-  Object.keys(an).sort().forEach((y) => { const a = an[y]; if (a?.ventas > 0 && a.fcf != null) out.push({ y, v: a.ventas, f: a.fcf }); });
+  Object.keys(an).sort().forEach((y) => { const a = an[y]; if (a?.ventas > 0 && a.fcf != null && Number.isFinite(a.fcf)) out.push({ y, v: a.ventas, f: a.fcf, s: null, i: null, deuda: null }); });
   return { rows: out, src: "Yahoo Finance" };
+}
+/* fase 20: WACC con su composición (igual que scripts/escenarios.py) */
+function wacc(rf, beta, rows, r, cf, fxm, shares, precio) {
+  const ke = rf + beta * ERP, last = rows[rows.length - 1];
+  let kd, kdSrc;
+  if (last.i && last.deuda && last.deuda > 0) { kd = clamp((100 * last.i) / last.deuda, rf, rf + 6); kdSrc = "intereses / deuda (SEC)"; }
+  else { kd = rf + 2; kdSrc = "bono + 2 puntos (sin dato de intereses)"; }
+  const t = cf === "USD" ? 21 : 25, E = (precio * shares) / fxm, D = r.deuda > 0 ? r.deuda : 0;
+  const wE = E + D > 0 ? E / (E + D) : 1;
+  return { ke, kd, kd_src: kdSrc, t, wE, wD: 1 - wE, rf, beta, wacc: clamp(wE * ke + (1 - wE) * kd * (1 - t / 100), 6, 14) };
 }
 const med = (a) => { const s = a.slice().sort((x, y) => x - y), n = s.length; return n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2; };
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -107,20 +124,33 @@ function escenarios(r, d, o = {}) {
   const mu = gs.reduce((a, b) => a + b, 0) / gs.length, sd = gs.length >= 2 ? Math.sqrt(gs.reduce((a, b) => a + (b - mu) ** 2, 0) / (gs.length - 1)) : 5;
   const sig = clamp(sd, 3, 10), gBear = gBase - sig, gBull = Math.min(35, gBase + sig);
   const rf = tipo10(cf), beta = r.beta != null ? clamp(r.beta, 0.8, 2) : 1;
-  const k = (o.r != null ? o.r : clamp(rf.v + beta * ERP, 6, 14)) / 100, gt = Math.min(o.gt != null ? o.gt : 2.5, k * 100 - 3) / 100;
   const v0 = rows[n].v, fx = fxr * (pence ? 100 : 1);
-  const value = (g, m) => {
+  const W = wacc(rf.v, beta, rows, r, cf, fx, shares, r.precio);
+  const k = (o.r != null ? o.r : W.wacc) / 100, gt = Math.min(o.gt != null ? o.gt : 2.5, k * 100 - 3) / 100;
+  /* valor por acción; g2 (opcional) = crecimiento de los años 1 y 2 (escenario consenso); kk = otra tasa (sensibilidad) */
+  const valueX = (g, m, g2 = null, kk = k) => {
+    const gtt = Math.min(o.gt != null ? o.gt : 2.5, kk * 100 - 3) / 100;
     let V = v0, pvs = 0, F = 0;
-    for (let t = 1; t <= 10; t++) { const gg = t <= 5 ? g / 100 : g / 100 + (gt - g / 100) * ((t - 5) / 5); V *= 1 + gg; F = V * m; pvs += F / (1 + k) ** t; }
-    const ev = pvs + (F * (1 + gt)) / (k - gt) / (1 + k) ** 10;
+    for (let t = 1; t <= 10; t++) { const gg = g2 && t <= 2 ? g2[t - 1] / 100 : t <= 5 ? g / 100 : g / 100 + (gtt - g / 100) * ((t - 5) / 5); V *= 1 + gg; F = V * m; pvs += F / (1 + kk) ** t; }
+    const ev = pvs + (F * (1 + gtt)) / (kk - gtt) / (1 + kk) ** 10;
     return ((ev - (nd || 0)) / shares) * fx;
   };
+  const value = (g, m) => valueX(g, m);
   const S = [["Bajista", gBear, mBear], ["Base", gBase, mBase], ["Alcista", gBull, mBull]].map(([t, g, m]) => { const px = value(g, m); return { t, g, m: m * 100, px, up: px > 0 ? (px / r.precio - 1) * 100 : null }; });
   let gi = null, lo = -30, hi = 60;
   if (value(hi, mBase) < r.precio) gi = { above: true };
   else if (value(lo, mBase) > r.precio) gi = { below: true };
   else { for (let i = 0; i < 70; i++) { const m = (lo + hi) / 2; if (value(m, mBase) > r.precio) hi = m; else lo = m; } gi = { g: (lo + hi) / 2 }; }
-  return { S, gi, cg, n, last: lastG, fxs, sig, mBase: mBase * 100, k: k * 100, gt: gt * 100, rf, beta, nd, src: HC.src, desde: rows[0].y, hasta: rows[n].y, moneda: mp };
+  /* fase 20: pagos en acciones, aviso de adquisiciones, sensibilidad y escenario consenso (claude/valoracion-f20-reglas.md) */
+  const conS = rows.slice(-5).filter((x) => x.s != null);
+  const sbc = conS.length ? { pct: med(conS.map((x) => x.s / x.v)) * 100, n: conS.length, px_sin: value(gBase, med(rows.slice(-5).map((x) => (x.f + (x.s || 0)) / x.v))) } : null;
+  const adq = []; for (let i = 1; i < rows.length; i++) if (rows[i].v / rows[i - 1].v - 1 > 0.40) adq.push(rows[i].y);
+  const sens = [k - 0.01, k, k + 0.01].map((kk) => [0.8, 1, 1.2].map((f) => valueX(gBase, mBase * f, null, kk)));
+  const gSin = parts.reduce((a, b) => a + b, 0) / parts.length;
+  const tope = gSin > 15 ? { sin: gSin, px15: valueX(Math.min(gSin, 15), mBase) } : null;
+  const consenso = (g0, g1) => (Number.isFinite(g0) && Number.isFinite(g1) ? valueX(gBase, mBase, [g0, g1]) : null);
+  return { S, gi, cg, n, last: lastG, fxs, sig, mBase: mBase * 100, k: k * 100, gt: gt * 100, rf, beta, nd, src: HC.src, desde: rows[0].y, hasta: rows[n].y, moneda: mp,
+    wacc: W, sbc, adq, sens, tope, consenso, gBase };
 }
 function lecturaLargo(E) {
   if (!E || E.na) return null;

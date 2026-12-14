@@ -274,6 +274,9 @@ def medio(elig, R, score, prob, lab):
     return {"items": items, "n_con_nota": len(c), "laboratorio": lab_r}
 
 
+F20 = {"con_valor": 0, "sbc": 0, "adq": 0, "wacc_menor": 0}
+
+
 def largo(elig, R, stress, macro):
     t10 = (stress or {}).get("tipos10") or {}
     fx = ((stress or {}).get("divisas") or {}).get("fx") or {}
@@ -291,6 +294,12 @@ def largo(elig, R, stress, macro):
             motivos["sin cuentas"] = motivos.get("sin cuentas", 0) + 1
             continue
         e = escenarios(r, d, t10, fx, us, ez)
+        if "na" not in e:   # fase 20: recuento en todo el universo
+            F20["con_valor"] += 1
+            F20["sbc"] += bool(e.get("sbc"))
+            F20["adq"] += bool(e.get("adq"))
+            W = e.get("wacc") or {}
+            F20["wacc_menor"] += bool(W and W["wacc"] < min(14, max(6, W["ke"])) - 0.05)
         if "na" in e:
             motivos[e["na"]] = motivos.get(e["na"], 0) + 1
             continue
@@ -307,6 +316,8 @@ def largo(elig, R, stress, macro):
     items = [{"sym": s, "up": r2(res[s]["S"][1]["up"], 0), "up_bajista": r2(res[s]["S"][0]["up"], 0), "base": r2(res[s]["S"][1]["px"]), "bajista": r2(res[s]["S"][0]["px"]),
               "g_desc": r2(res[s]["gi"]["g"], 1), "g_hist": r2(res[s]["cg"], 1), "fuente": res[s]["src"]} for s in L]
     positivos = sum(1 for e in res.values() if e["S"][1]["up"] > 0)
+    log(f"Fase 20 · valoración: {F20['con_valor']} valores con valor · pagos en acciones restados en {F20['sbc']} · aviso de adquisición en {F20['adq']} · "
+        f"WACC por debajo del coste del capital propio (deuda) en {F20['wacc_menor']}")
     return {"items": items, "n_aplicables": len(res), "n_sobre_precio": positivos, "descartes": motivos}
 
 

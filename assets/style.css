@@ -1568,3 +1568,4 @@ body.wsp-off .wsp>.wsp-tg{display:block;width:100%;padding:12px 0;margin:0}
 .lec-det>summary::-webkit-details-marker{display:none}.lec-det>summary::before{content:"▸ ";}.lec-det[open]>summary::before{content:"▾ ";}
 .lec-det-b{padding-top:6px}
 @media print{.lec-det>summary{display:none}.lec{font-size:12px}}
+.hint.warn{color:var(--warn)}

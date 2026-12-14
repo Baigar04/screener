@@ -992,6 +992,33 @@ def lectura_f19(pg, base):
             check(f"19 {sym}: la frase del mercado coincide con objetivo frente a nuestro valor", esperado in d["lec3"], d["lec3"][:120])
 
 
+def valoracion_f20(pg, base):
+    """Fase 20: método con el WACC desglosado y sensibilidad; en el bloque 3, la diferencia con los analistas descompuesta
+    en partes que suman el total."""
+    for sym in ("AVGO", "AAPL"):
+        pg.goto(base + "#/empresa/" + sym)
+        try:
+            pg.wait_for_selector("#view .dc", timeout=60000)
+        except Exception:  # noqa: BLE001
+            check(f"20 {sym}: informe cargado", False, "no carga"); continue
+        pg.wait_for_timeout(4500)
+        d = pg.evaluate("""() => {
+            const b6 = [...document.querySelectorAll('#view .dc .dc-b')].find(b => /Valoración/.test(b.querySelector('h2')?.textContent || ''));
+            return { met: b6 ? b6.textContent : '', lec3: document.getElementById('fmkt-lec')?.textContent || '' };
+        }""")
+        info = pg.evaluate("() => { const V = window.SCRValorE; if (!V) return null; const E = V.E; return { sym: V.sym, k: E.k, w: E.wacc, sbc: E.sbc, adq: E.adq, gBase: E.gBase, mBase: E.mBase, gt: E.gt, nd: E.nd, base: E.S[1].px, desde: E.desde, hasta: E.hasta, src: E.src }; }")
+        print(f"     VALORACIÓN {sym}: {info}", flush=True)
+        check(f"20 {sym}: método con WACC desglosado y sensibilidad", "Coste medio del capital (WACC)" in d["met"] and "Sensibilidad del escenario base" in d["met"], d["met"][:120])
+        if "La diferencia de" in d["lec3"]:
+            import re as _re
+            tot = d["lec3"].split("La diferencia de", 1)[1]
+            nums = [float(x.replace(".", "").replace(",", ".").replace("−", "-")) for x in _re.findall(r"([+−]?[\d.]+,\d{2}) ", tot)]
+            ok = len(nums) >= 4 and abs(nums[0] - sum(nums[1:4])) <= 0.03 * max(1, abs(nums[0]))
+            check(f"20 {sym}: la descomposición suma la diferencia total", ok, str(nums[:4]))
+        else:
+            check(f"20 {sym}: frase de la diferencia o motivo de no descomponer", "no se descompone" in d["lec3"] or "no es fiable" in d["lec3"] or "Sin datos" in d["lec3"] or "Ningún analista" in d["lec3"], d["lec3"][:160])
+
+
 def europa_f13(pg, base):
     """Fase 13: un valor europeo con cuentas ESEF muestra la tabla y su historia de múltiplos anual."""
     pg.goto(base + "#/hoy")
@@ -1115,7 +1142,7 @@ def main():
         errs = []
         where = ["inicio"]
         pg.on("pageerror", lambda e: errs.append(f"{where[0]}: {e}"))
-        for fn in (fichas, navegacion, movil, fase2, tanda2, fase5, fase6, fase7, fase9, diseno1, diseno3, ranking, grafico, riesgo, geopolitica, escenarios, r1, r2, r3, r4, radar, contagio, ra4, fuentes, interfaz_f4, interfaz_f5, riesgo_f6, anchos, cartera_n, multiplos_f9, robustez_f10, area_vieja, europa_f13, informe_15a, stress_f16, mercado_f17, opciones_f18, lectura_f19):
+        for fn in (fichas, navegacion, movil, fase2, tanda2, fase5, fase6, fase7, fase9, diseno1, diseno3, ranking, grafico, riesgo, geopolitica, escenarios, r1, r2, r3, r4, radar, contagio, ra4, fuentes, interfaz_f4, interfaz_f5, riesgo_f6, anchos, cartera_n, multiplos_f9, robustez_f10, area_vieja, europa_f13, informe_15a, stress_f16, mercado_f17, opciones_f18, lectura_f19, valoracion_f20):
             try:
                 fn(pg, base)
             except Exception as e:  # noqa: BLE001

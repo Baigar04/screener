@@ -51,3 +51,27 @@ def test_python_y_web_coinciden(tmp_path):
         assert ("g" in p["gi"]) == ("g" in j["gi"]), s
         if "g" in p["gi"]:
             assert abs(p["gi"]["g"] - j["gi"]["g"]) < 1e-6, s
+
+
+def test_fase20_wacc_y_pagos_en_acciones_a_mano():
+    """Fase 20: WACC con su composición y flujo con los pagos en acciones restados (AAPL, cuentas de la SEC)."""
+    c = next(x for x in FX["cases"] if x["r"]["sym"] == "AAPL")
+    o = E.escenarios(c["r"], c["d"], FX["tipos10"], FX["fx"], FX["us10y"], FX["ez10y"])
+    W, r = o["wacc"], c["r"]
+    rf = E.tipo10("USD", FX["tipos10"], FX["us10y"], FX["ez10y"])
+    ke = rf + 1.09 * 5
+    kd = rf + 2                                     # AAPL: sin intereses en el fixture
+    Ecap = r["precio"] * r["acciones"]
+    wE = Ecap / (Ecap + r["deuda"])
+    esperado = max(6, min(14, wE * ke + (1 - wE) * kd * 0.79))
+    assert abs(W["wacc"] - esperado) < 1e-9 and W["t"] == 21 and abs(o["k"] - esperado) < 1e-9
+    rows, _ = E.hist_caja(c["d"])
+    x = sorted(c["d"]["sec"]["fy"], key=lambda z: z[0])[-1]
+    assert abs(rows[-1]["f"] - (x[7] - x[8] - x[15])) < 1 and o["sbc"] and o["sbc"]["px_sin"] > o["S"][1]["px"]
+
+
+def test_fase20_aviso_de_adquisicion():
+    d = {"anual": {"2021": {"ventas": 100, "fcf": 10}, "2022": {"ventas": 105, "fcf": 11}, "2023": {"ventas": 160, "fcf": 15}, "2024": {"ventas": 170, "fcf": 17}}}
+    r = {"sym": "X", "industria": "Software", "moneda": "USD", "acciones": 10, "precio": 20, "deuda": 0, "caja": 0, "beta": 1}
+    o = E.escenarios(r, d, {}, {}, 4.0, None)
+    assert o["adq"] == ["2023"] and o["sbc"] is None

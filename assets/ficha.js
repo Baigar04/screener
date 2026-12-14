@@ -858,6 +858,8 @@ function lecValor(E, precio, cur) {
     t += ` ${exige ? "Por tanto, para justificar el precio" : "Para justificar el precio"} sus ventas tendrían que crecer un ${LB(`${sgn(g, 1)} %`, exige ? "warn" : "")} al año durante 5 años, ${h == null ? "" : `frente al ${sgn(h, 1)} % de su historia`}${exige ? ": el mercado pide más de lo que ha hecho" : h != null && g < h - 2 ? ": menos de lo que ha hecho" : ""}.`;
   } else if (E.gi?.above) t += ` Ni creciendo un 60 % al año llegaría al precio: el mercado ${LB("descuenta mucho más", "warn")} de lo que da su historia.`;
   else if (E.gi?.below) t += ` Incluso cayendo un 30 % al año valdría más que el precio.`;
+  if (E.wacc) t += ` Se descuenta al ${LB(`${nf(E.k, 1)} %`)} (coste medio del capital)${E.sbc ? ` y ${LB("los pagos en acciones se restan como gasto")} (${nf(E.sbc.pct, 1)} % de las ventas)` : ", sin dato de pagos en acciones"}.`;
+  if (E.adq?.length) t += ` ${LB("Aviso:", "warn")} sus ventas saltaron más de un 40 % en ${E.adq.join(", ")} (posible adquisición): el crecimiento histórico puede estar inflado.`;
   return t;
 }
 function lecRiesgo(w, B, T) {
@@ -899,7 +901,23 @@ function lecMercado(m, nos12, cur) {
   if (r90 != null) p.push(`${p.length ? con + ", en" : "En"} 90 días el consenso ${Math.abs(r90) < 1 ? `${LB("no cambia")} su previsión de beneficio` : `${LB(r90 > 0 ? "sube" : "baja", r90 > 0 ? "pos" : "neg")} su previsión de beneficio un ${LB(`${nf(Math.abs(r90), 1)} %`, r90 > 0 ? "pos" : "neg")}`} del ${m.rev?.["+1y"] ? "año próximo" : "año en curso"}.`);
   return p.join(" ");
 }
-window.SCRLectura = { lecTecnico, lecLista, lecValor, lecRiesgo, lecEvento, lecMercado };
+/* Fase 20 · descomposición del objetivo de los analistas frente a nuestro valor a 12 meses (claude/valoracion-f20-reglas.md):
+   pagos en acciones + crecimiento de los próximos 2 años del consenso + resto = diferencia total, siempre. */
+function descomp(x) {
+  /* x: { obj, nos12, k (%), base, pxSin, pxCons } → null si no se puede */
+  if (!(x.obj > 0) || !(x.nos12 > 0) || !(x.base > 0)) return null;
+  const f = 1 + x.k / 100, D = x.obj - x.nos12;
+  const a = x.pxSin != null ? (x.pxSin - x.base) * f : 0, b = x.pxCons != null ? (x.pxCons - x.base) * f : null;
+  if (b == null) return null;
+  return { D, partes: [["pagos en acciones (los restamos como gasto; los analistas suelen usar beneficio ajustado)", a], ["crecimiento de los próximos 2 años que prevé el consenso", b], ["el resto: crecimiento y márgenes a largo plazo y el múltiplo que pagan los analistas", D - a - b]] };
+}
+function lecDescomp(R, cur) {
+  if (!R) return "";
+  const pc = (v) => (Math.abs(R.D) > 1e-9 ? (v / R.D) * 100 : 0);
+  const p = R.partes.map(([t, v]) => `${t}, ${LB(`${sgn(v, 2)} ${cur}`, "")} (${nf(pc(v), 0)} %)`);
+  return `La diferencia de ${LB(`${sgn(R.D, 2)} ${cur}`)} entre el objetivo y nuestro valor a 12 meses se debe a ${p[0]}; a ${p[1]}; y a ${p[2]}.`;
+}
+window.SCRLectura = { lecTecnico, lecLista, lecValor, lecRiesgo, lecEvento, lecMercado, descomp, lecDescomp };
 /* Resumen del bloque 1: una cláusula corta por bloque; mercado y evento se completan al cargar (#flec-mkt, #flec-evt) */
 function lecResValor(E, cur) {
   if (!E || E.na) return "sin valoración por flujo de caja";
@@ -925,6 +943,22 @@ function lecResumen(x) {
   return `${LB(x.label + ".", x.cls)} ${x.valor.charAt(0).toUpperCase() + x.valor.slice(1)}<span id="flec-mkt"></span><span id="flec-evt"></span>.${riesgo ? ` En riesgo, ${riesgo}.` : ""}${tv ? ` ${tv.charAt(0).toUpperCase() + tv.slice(1)}.` : ""}`;
 }
 
+/* Fase 20 · método reproducible: WACC con su composición, pagos en acciones, sensibilidad y aviso de adquisición */
+function metodoValor(E, cur) {
+  const W = E.wacc, b = E.S[1];
+  const wtxt = W ? `<table class="ft inf-t"><tbody>
+      <tr><td>Coste del capital propio</td><td class="num">${nf(W.ke, 2)} %</td><td class="hint">${esc(E.rf?.src || "bono a 10 años")} ${nf(W.rf, 2)} % + beta ${nf(W.beta, 2)} × 5 %</td></tr>
+      <tr><td>Coste de la deuda</td><td class="num">${nf(W.kd, 2)} %</td><td class="hint">${esc(W.kd_src)}; tras impuesto del ${nf(W.t, 0)} %: ${nf(W.kd * (1 - W.t / 100), 2)} %</td></tr>
+      <tr><td>Pesos (valor de mercado)</td><td class="num">${nf(W.wE * 100, 0)} / ${nf(W.wD * 100, 0)}</td><td class="hint">capitalización / deuda bruta</td></tr>
+      <tr><td><b>Coste medio del capital (WACC)</b></td><td class="num"><b>${nf(W.wacc, 2)} %</b></td><td class="hint">acotado entre 6 % y 14 %${Math.abs(W.wacc - E.k) > 1e-6 ? ` · en esta vista se usa ${nf(E.k, 2)} %` : ""}</td></tr></tbody></table>` : "";
+  const sb = E.sbc ? `Pagos en acciones: mediana del ${nf(E.sbc.pct, 1)} % de las ventas (${E.sbc.n} ejercicios de la SEC), restados del flujo como gasto; sin restarlos, el escenario base valdría ${nf(E.sbc.px_sin, 2)} ${cur} en vez de ${nf(b.px, 2)}. No se cuenta además la dilución.` : "Sin dato de pagos en acciones en la fuente (fuera de EE. UU. o sin la etiqueta en la SEC): no se restan.";
+  const sens = E.sens ? `<table class="ft inf-t"><thead><tr><th>Tasa / margen</th><th class="num">×0,8 (${nf(E.mBase * 0.8, 1)} %)</th><th class="num">${nf(E.mBase, 1)} %</th><th class="num">×1,2 (${nf(E.mBase * 1.2, 1)} %)</th></tr></thead><tbody>
+      ${E.sens.map((fila, i) => `<tr${i === 1 ? ' class="b"' : ""}><td>${nf(E.k + (i - 1), 1)} %</td>${fila.map((v) => `<td class="num">${v > 0 ? nf(v, 2) : "neg."}</td>`).join("")}</tr>`).join("")}</tbody></table>` : "";
+  const tope = E.tope ? `<div class="hint">Su historia daría un ritmo del ${sgn(E.tope.sin, 1)} %, que el modelo ${E.tope.sin > 25 ? "acota al 25 %" : "usa tal cual"}; con un tope del 15 % el escenario base valdría ${nf(E.tope.px15, 2)} ${cur}.</div>` : "";
+  const adq = E.adq?.length ? `<div class="hint warn">⚠ Ventas +40 % o más en ${E.adq.join(", ")}: posible adquisición. El ritmo base sale de esa historia y puede estar inflado.</div>` : "";
+  return `${wtxt}<div class="hint">${sb}</div>${adq}${tope}<div class="apu-s" style="margin-top:6px">Sensibilidad del escenario base (${cur} por acción)</div>${sens}
+    <div class="hint">Método: flujo de caja libre de 10 años (5 al ritmo de ventas del escenario, ${sgn(E.gBase, 1)} % en el base, y 5 convergiendo al ${nf(E.gt, 1)} %) más la perpetuidad a ese ritmo, descontado al ${nf(E.k, 2)} %, menos la deuda neta, entre las acciones actuales. El valor a 12 meses del bloque 3 es el de hoy × (1 + ${nf(E.k, 2)} %). Ritmo base = media entre su crecimiento compuesto (${sgn(E.cg, 1)} %, ${esc(E.desde)}-${esc(E.hasta)}) y el del último ejercicio, entre −5 % y 25 %; margen = mediana de 5 años. Cuentas: ${esc(E.src)}.</div>`;
+}
 /* ---------- Fase 6 · tamaño de posición (regla de riesgo; «claude/riesgo-f6-reglas.md») ---------- */
 function tamano(r, worst, h3) {
   const vol = r.vol3m != null && r.vol3m > 0 ? r.vol3m / 100 : null, w = worst != null && worst < 0 ? -worst / 100 : null;
@@ -999,6 +1033,7 @@ function decision(c, o) {
   const cur = esc(r.moneda === "GBp" ? "p" : r.moneda || "");
   const fd = r.fecha_precio && r.fecha_precio <= hoy ? r.fecha_precio : null;   /* nunca una fecha de datos posterior al informe */
   const neg = o.VD.label === "Desfavorable";
+  window.SCRValorE = E ? { sym: r.sym, E } : null;   /* 20: para descomponer la diferencia cuando lleguen los datos del mercado */
   /* 19 · lectura rápida: peor escenario y tamaño para las frases de los bloques 1 y 7 */
   const wR = o.rows ? o.rows.filter((x) => x.v != null).sort((a, b) => a.v - b.v)[0] : null;
   const TR = tamano(r, wR?.v ?? null, o.h3);
@@ -1012,7 +1047,7 @@ function decision(c, o) {
       <tr><td>Valor a 12 meses</td><td id="fmkt-tgt">${tgt ? `Objetivo medio ${nf(tgt, 2)} ${cur} (<span class="${tgt >= r.precio ? "pos" : "neg"}">${sgn((tgt / r.precio - 1) * 100, 0)} %</span>)${r.n_analistas ? ` · ${r.n_analistas} analistas` : ""}` : "Sin objetivo publicado"}</td>
         <td>${b12 ? `${nf(b12, 2)} ${cur} (<span class="${b12 >= r.precio ? "pos" : "neg"}">${sgn((b12 / r.precio - 1) * 100, 0)} %</span>): escenario base de hoy (${nf(b.px, 2)}) llevado a 12 meses al ${nf(E.k, 1)} %` : "Sin escenario base"}</td></tr>
       <tr><td>Veces el beneficio</td><td>${r.per_fwd > 0 ? `Precio / beneficio previsto: ${nf(r.per_fwd, 1)}×` : "—"}</td><td>${r.per > 0 ? `Precio / beneficio pasado: ${nf(r.per, 1)}×` : "—"}</td></tr></tbody></table></div>
-    <div class="hint">El objetivo de los analistas es un precio a 12 meses, normalmente un múltiplo del beneficio previsto «ajustado»; nuestro escenario es un flujo de caja libre descontado, que hoy no descuenta los pagos en acciones ni la dilución. La comparación completa (misma escala, mismo beneficio, desglose de la diferencia) llega con la fase 20.</div>`;
+    <div class="hint">El objetivo de los analistas es un precio a 12 meses, normalmente un múltiplo del beneficio previsto «ajustado»; nuestro valor es un flujo de caja libre descontado al coste medio del capital, con los pagos en acciones restados como gasto (sin contar además la dilución). Arriba, la diferencia descompuesta en sus partes.</div>`;
   /* 8 · señales de mercado: técnico con los mismos precios que el gráfico */
   const tec = `<table class="ft inf-t"><tbody>
       <tr><td>Técnico</td><td><b class="${r.veredicto === "Alcista" ? "pos" : r.veredicto === "Bajista" ? "neg" : ""}">${esc(r.veredicto || "—")}</b>${r.motivo_tec ? ` · <span class="hint">${esc(r.motivo_tec)}</span>` : ""}</td></tr>
@@ -1031,7 +1066,7 @@ function decision(c, o) {
     ${blk("2", "Próximo evento", `<div id="fevt"><div class="skel" style="height:90px"></div></div>`, "resultados y reacciones históricas")}
     ${blk("3", "Mercado frente a nosotros", `<div id="fmkt-lec"><div class="skel" style="height:40px"></div></div>${lecDet(`<div id="fmkt" data-nos12="${b12 ? b12.toFixed(4) : ""}" data-cur="${cur}"><div class="skel" style="height:160px"></div></div>${mkt}`, "Ver consenso, objetivo, cambios de bancos y comparación")}`, "qué espera el mercado · fuente y fecha")}
     ${blk("5", "Lista de comprobación", `${lecP(lecLista(cr))}${lecDet(`<div class="dc-cs">${filas}</div>`, "Ver los 8 criterios")}`, "8 criterios · reglas fijas")}
-    ${blk("6", "Valoración · valor hoy y a 12 meses", `${lecP(lecValor(o.E, r.precio, cur))}${escenBar(o.E, r)}${E ? lecDet(`<div class="hint">Método: flujo de caja libre de 10 años (5 al ritmo de ventas del escenario y 5 convergiendo al ${nf(E.gt, 1)} %) más la perpetuidad a ese ritmo, descontado al ${nf(E.k, 1)} %. El valor a 12 meses del bloque 3 es el de hoy por (1 + ${nf(E.k, 1)} %). Ritmo base = media entre su crecimiento compuesto (${sgn(E.cg, 1)} %) y el del último ejercicio; margen = mediana de 5 años (${nf(E.mBase, 1)} %).</div>`, "Ver método") : ""}`, "valor por acción según sus cuentas")}
+    ${blk("6", "Valoración · valor hoy y a 12 meses", `${lecP(lecValor(o.E, r.precio, cur))}${escenBar(o.E, r)}${E ? lecDet(metodoValor(E, cur), "Ver método, coste del capital y sensibilidad") : ""}`, "valor por acción según sus cuentas")}
     ${blk("7", "Riesgo", `${lecP(lecRiesgo(wR, o.B, TR))}${lecDet(o.riesgo, "Ver escenarios, su bolsa, balance y geopolítica")}`, "stress test, su bolsa, balance, geopolítica")}
     ${blk("8", "Señales de mercado", `${lecP(lecTecnico(r))}${lecDet(tec, "Ver técnico")}<div class="apu-s" style="margin-top:8px">Catalizadores</div><div id="fcat"><div class="skel" style="height:120px"></div></div>`, "técnico, directivos, noticias")}
     <div class="dc-noprint">${box("Tu decisión", `<div class="f-ev">${myResearch(c)}</div><button class="link-btn" data-fsec="evidencia">Horizontes, métodos y fuentes en Evidencia →</button>`, "diario")}</div>
@@ -1079,7 +1114,14 @@ async function mountMercado(sym) {
   const vivo = m && edad <= MK_CADUCA;
   /* 19 · lectura rápida del bloque 3 y su cláusula en la conclusión */
   const nos12 = +el.dataset.nos12 || null, lecEl = document.getElementById("fmkt-lec"), resEl = document.getElementById("flec-mkt");
-  if (lecEl) lecEl.innerHTML = lecP(vivo ? lecMercado(m, nos12, el.dataset.cur || "") : m ? `Datos del mercado ${LB("caducados", "warn")} (del ${fmtDate(m.f)}): no se usan.` : lecMercado(null));
+  let dsc = "";
+  const VE = window.SCRValorE;
+  if (vivo && VE && VE.sym === sym && m.obj?.usable && nos12) {
+    const E = VE.E, g = (p) => (m.ventas?.[p]?.[4] != null ? m.ventas[p][4] * 100 : null), g0 = g("0y"), g1 = g("+1y");
+    const R = descomp({ obj: m.obj.media, nos12, k: E.k, base: E.S[1].px, pxSin: E.sbc?.px_sin ?? null, pxCons: E.consenso ? E.consenso(g0, g1) : null });
+    dsc = R ? ` ${lecDescomp(R, el.dataset.cur || "")}` : " Sin crecimiento de ventas del consenso para los próximos 2 años: no se descompone la diferencia.";
+  }
+  if (lecEl) lecEl.innerHTML = lecP(vivo ? lecMercado(m, nos12, el.dataset.cur || "") + dsc : m ? `Datos del mercado ${LB("caducados", "warn")} (del ${fmtDate(m.f)}): no se usan.` : lecMercado(null));
   if (resEl) resEl.innerHTML = vivo ? lecResMercado(m, nos12) : "";
   if (!m) { el.innerHTML = '<div class="hint">Sin datos del mercado para este valor todavía (se renuevan por turnos: todo el universo cada pocos días).</div>'; return; }
   if (edad > MK_CADUCA) { el.innerHTML = `<div class="hint">Datos del mercado caducados (del ${fmtDate(m.f)}): no se muestran.</div>`; return; }
