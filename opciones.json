@@ -1,0 +1,24 @@
+{
+ "generado": "2026-12-15T15:44:15+00:00",
+ "fuente": "Yahoo Finance vía yfinance (uso personal); cadena leída en sesión de EE. UU.",
+ "reglas": "claude/opciones-f18-reglas.md",
+ "cobertura": {
+  "con_resultados_30d": 77,
+  "leidos": 77,
+  "fiables": 11,
+  "descartes": {
+   "call: diferencial": 38,
+   "sin precios de ejercicio comunes": 7,
+   "call: interés abierto": 7,
+   "call: sin compra o venta": 4,
+   "resultados fuera de la ventana de": 3,
+   "precio de ejercicio lejos del precio y sin straddles fiables a los dos lados": 3,
+   "sin opciones en la fuente": 2,
+   "put: interés abierto": 1,
+   "put: diferencial": 1
+  }
+ },
+ "registro": 8,
+ "con_dato": 11,
+ "errores": []
+}
