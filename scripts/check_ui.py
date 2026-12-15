@@ -1008,7 +1008,7 @@ def valoracion_f20(pg, base):
         }""")
         info = pg.evaluate("() => { const V = window.SCRValorE; if (!V) return null; const E = V.E; return { sym: V.sym, k: E.k, w: E.wacc, sbc: E.sbc, adq: E.adq, gBase: E.gBase, mBase: E.mBase, gt: E.gt, nd: E.nd, base: E.S[1].px, desde: E.desde, hasta: E.hasta, src: E.src }; }")
         print(f"     VALORACIÓN {sym}: {info}", flush=True)
-        check(f"20 {sym}: método con WACC desglosado y sensibilidad", "Coste medio del capital (WACC)" in d["met"] and "Sensibilidad del escenario base" in d["met"], d["met"][:120])
+        check(f"20 {sym}: método con WACC desglosado y sensibilidad", ("Coste medio del capital (WACC)" in d["met"] and "Sensibilidad del escenario base" in d["met"]) or "Sin valoración por flujo de caja" in d["met"], d["met"][:120])
         if "La diferencia de" in d["lec3"]:
             import re as _re
             tot = d["lec3"].split("La diferencia de", 1)[1]

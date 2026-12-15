@@ -33,4 +33,4 @@ def test_sin_pagos_en_acciones_y_sin_consenso():
 def test_frase():
     t = re.sub(r"<[^>]+>", "", js("lecDescomp(descomp({obj:500, nos12:210, k:10, base:190, pxSin:220, pxCons:250}), 'USD')"))
     assert t.startswith("La diferencia de +290,00 USD") and "pagos en acciones" in t and "consenso" in t and "el resto" in t
-    assert "(11 %)" in t and "(23 %)" in t and "(66 %)" in t    # 33/290, 66/290, 191/290
+    assert "(+11 %)" in t and "(+23 %)" in t and "(+66 %)" in t    # 33/290, 66/290, 191/290

@@ -909,13 +909,13 @@ function descomp(x) {
   const f = 1 + x.k / 100, D = x.obj - x.nos12;
   const a = x.pxSin != null ? (x.pxSin - x.base) * f : 0, b = x.pxCons != null ? (x.pxCons - x.base) * f : null;
   if (b == null) return null;
-  return { D, partes: [["pagos en acciones (los restamos como gasto; los analistas suelen usar beneficio ajustado)", a], ["crecimiento de los próximos 2 años que prevé el consenso", b], ["el resto: crecimiento y márgenes a largo plazo y el múltiplo que pagan los analistas", D - a - b]] };
+  return { D, partes: [["pagos en acciones (los restamos como gasto; los analistas suelen usar beneficio ajustado)", a], ["crecimiento de los próximos 2 años que prevé el consenso", b], ["el resto (crecimiento y márgenes a largo plazo y el múltiplo que pagan los analistas)", D - a - b]] };
 }
 function lecDescomp(R, cur) {
   if (!R) return "";
   const pc = (v) => (Math.abs(R.D) > 1e-9 ? (v / R.D) * 100 : 0);
-  const p = R.partes.map(([t, v]) => `${t}, ${LB(`${sgn(v, 2)} ${cur}`, "")} (${nf(pc(v), 0)} %)`);
-  return `La diferencia de ${LB(`${sgn(R.D, 2)} ${cur}`)} entre el objetivo y nuestro valor a 12 meses se debe a ${p[0]}; a ${p[1]}; y a ${p[2]}.`;
+  const p = R.partes.map(([t, v]) => `${t}: ${LB(`${sgn(v, 2)} ${cur}`, "")} (${sgn(pc(v), 0)} %)`);
+  return `La diferencia de ${LB(`${sgn(R.D, 2)} ${cur}`)} entre el objetivo y nuestro valor a 12 meses se reparte así: ${p[0]}; ${p[1]}; y ${p[2]}.`;
 }
 window.SCRLectura = { lecTecnico, lecLista, lecValor, lecRiesgo, lecEvento, lecMercado, descomp, lecDescomp };
 /* Resumen del bloque 1: una cláusula corta por bloque; mercado y evento se completan al cargar (#flec-mkt, #flec-evt) */
@@ -1033,7 +1033,7 @@ function decision(c, o) {
   const cur = esc(r.moneda === "GBp" ? "p" : r.moneda || "");
   const fd = r.fecha_precio && r.fecha_precio <= hoy ? r.fecha_precio : null;   /* nunca una fecha de datos posterior al informe */
   const neg = o.VD.label === "Desfavorable";
-  window.SCRValorE = E ? { sym: r.sym, E } : null;   /* 20: para descomponer la diferencia cuando lleguen los datos del mercado */
+  window.SCRValorE = o.E && !o.E.na ? { sym: r.sym, E: o.E } : null;   /* 20: para descomponer la diferencia cuando lleguen los datos del mercado (no usar E aquí: se declara más abajo) */
   /* 19 · lectura rápida: peor escenario y tamaño para las frases de los bloques 1 y 7 */
   const wR = o.rows ? o.rows.filter((x) => x.v != null).sort((a, b) => a.v - b.v)[0] : null;
   const TR = tamano(r, wR?.v ?? null, o.h3);
