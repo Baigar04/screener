@@ -164,6 +164,7 @@ def v_universe(d, prev):
         r["dudoso"] = sorted(campos)
     if cuarentena:
         d["cuarentena"] = {s: "; ".join(m.values()) for s, m in cuarentena.items()}
+    mur = v_murphy(F)
     fresh = with_px = 0
     for r in F:
         px = r.get("precio")
@@ -174,7 +175,92 @@ def v_universe(d, prev):
     check(with_px > 0, "universe.json: ningún valor con precio")
     check(fresh >= MIN_FRESH_SHARE * with_px, f"universe.json: solo {fresh} de {with_px} precios con menos de {PRICE_STALE_DAYS} días")
     extra = f" · en cuarentena {len(cuarentena)}: " + ", ".join(f"{s} ({m})" for s, m in d["cuarentena"].items()) if cuarentena else ""
-    return f"{len(F)} valores · {fresh}/{with_px} precios al día{extra}"
+    return f"{len(F)} valores · {fresh}/{with_px} precios al día · {mur}{extra}"
+
+
+def murphy_errores(m, r, velas):
+    """Fase 21: la lectura de Murphy de un valor cuadra con su precio y con sus velas publicadas (data/p)."""
+    e = []
+    P = m.get("precio")
+    if not finite(P) or not finite(r.get("precio")) or abs(P - r["precio"]) > max(0.011, abs(r["precio"]) * 1e-4):
+        e.append(f"precio {P!r} distinto del universo {r.get('precio')!r}")
+    S, R = m.get("soporte"), m.get("resistencia")
+    if S and not (finite(S.get("p")) and S["p"] < (P or 0)):
+        e.append(f"soporte {S.get('p')!r} no queda por debajo del precio {P}")
+    if R and not (finite(R.get("p")) and R["p"] > (P or 0)):
+        e.append(f"resistencia {R.get('p')!r} no queda por encima del precio {P}")
+    if velas:
+        idx = {t: i for i, t in enumerate(velas["t"])}
+        for nom, x in (("soporte", S), ("resistencia", R)):
+            if not x:
+                continue
+            i = idx.get(x.get("fecha"))
+            serie = velas["h"] if x.get("origen") == "máximo" else velas["l"]
+            if i is None or serie[i] is None or abs(serie[i] - x["p"]) > max(0.011, abs(x["p"]) * 1e-4):
+                e.append(f"{nom} {x.get('p')} no coincide con la vela del {x.get('fecha')} ({None if i is None else serie[i]})")
+            elif velas["c"][i] is None or abs(velas["c"][i] - x.get("cierre", -1)) > max(0.011, abs(x["p"]) * 1e-4):
+                e.append(f"{nom}: cierre del {x.get('fecha')} distinto de la vela")
+    t = m.get("retro")
+    if t and not (finite(t.get("pct")) and 0 <= t["pct"] <= 150):
+        e.append(f"retroceso fuera de rango ({t.get('pct')!r})")
+    q = (m.get("rsi") or {}).get("v")
+    if q is not None and not (finite(q) and 0 <= q <= 100):
+        e.append(f"RSI fuera de 0-100 ({q!r})")
+    pl = m.get("plan")
+    if pl and not (finite(pl.get("stop")) and pl["stop"] < (P or 0) and finite(pl.get("rr")) and pl["rr"] >= 0):
+        e.append("plan con protección por encima del precio")
+    return e
+
+
+def v_murphy(F):
+    """Fase 21: revisa la lectura de Murphy de todo el universo (data/t) contra sus velas (data/p). Un valor que no cuadra
+    pierde la lectura (cuarentena); si fallan más del 0,5 %, es un error general y se rechaza el universo."""
+    tdir, pdir = os.path.join(DATA, "t"), os.path.join(DATA, "p")
+    if not os.path.isdir(tdir):
+        return "sin fichas"
+    try:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import pandas as pd
+        from velas import desplit   # las mismas velas sin splits pendientes con las que se calculó la lectura
+    except Exception:  # noqa: BLE001
+        desplit = pd = None
+    n = con = 0
+    malos = {}
+    for r in F:
+        f = os.path.join(tdir, r["sym"].replace("/", "_") + ".json")
+        if not os.path.exists(f):
+            continue
+        try:
+            d = json.load(open(f, encoding="utf-8"))
+        except Exception:  # noqa: BLE001
+            continue
+        m = d.get("murphy")
+        n += 1
+        if not m:
+            continue
+        con += 1
+        velas = None
+        fp = os.path.join(pdir, r["sym"].replace("/", "_") + ".json")
+        if os.path.exists(fp):
+            try:
+                v = json.load(open(fp, encoding="utf-8"))
+                velas = {k: v[k] for k in ("t", "h", "l", "c")}
+                if desplit is not None:
+                    df = pd.DataFrame({"High": v["h"], "Low": v["l"], "Close": v["c"]}, dtype=float)
+                    ds = desplit(df)
+                    velas = {"t": v["t"], "h": [None if x != x else x for x in ds["High"]], "l": [None if x != x else x for x in ds["Low"]],
+                             "c": [None if x != x else x for x in ds["Close"]]}
+            except Exception:  # noqa: BLE001
+                velas = None
+        err = murphy_errores(m, r, velas)
+        if err:
+            malos[r["sym"]] = err
+            d.pop("murphy", None)
+            json.dump(d, open(f, "w", encoding="utf-8"), separators=(",", ":"))
+            r["soporte"] = r["resistencia"] = None
+    check(len(malos) <= MAX_CUARENTENA * max(con, 1),
+          f"Murphy: {len(malos)} de {con} lecturas no cuadran con sus velas (p. ej. " + "; ".join(f"{s}: {e[0]}" for s, e in list(malos.items())[:3]) + ")")
+    return f"Murphy {con - len(malos)}/{n} lecturas cuadran con sus velas" + (f" (sin lectura: {', '.join(list(malos)[:5])})" if malos else "")
 
 
 def v_sectors(d, prev):

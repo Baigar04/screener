@@ -828,13 +828,79 @@ function secInforme(c, modo = "evidencia") {
 const LB = (t, cls = "") => `<b${cls ? ` class="${cls}"` : ""}>${t}</b>`;
 const lecP = (html) => `<p class="lec">${html}</p>`;
 const lecDet = (html, n = "Ver detalle") => `<details class="lec-det"><summary>${n}</summary><div class="lec-det-b">${html}</div></details>`;
-function lecTecnico(r) {
+function lecTecnico(r, m, cur = "") {
   if (!r || !r.veredicto) return `${LB("Sin lectura técnica")} (faltan precios).`;
   const v = r.veredicto.toLowerCase(), cv = r.veredicto === "Alcista" ? "pos" : r.veredicto === "Bajista" ? "neg" : "";
   const mm = r.sobre_mm200 == null ? "" : r.sobre_mm200 === true ? `, con el precio ${LB("sobre", "pos")} su media de 200 sesiones` : `, con el precio ${LB("bajo", "neg")} su media de 200 sesiones`;
+  if (m) return `Técnico ${LB(v, cv)}${mm}. ${lecMurphy(m, cur)} Sin ventaja demostrada.`;
   const rsi = r.rsi == null ? "" : r.rsi > 70 ? `; ${LB(`RSI ${nf(r.rsi, 0)}: sobrecompra`, "warn")}, el impulso puede agotarse` : r.rsi < 30 ? `; ${LB(`RSI ${nf(r.rsi, 0)}: sobreventa`, "warn")}, el impulso puede girar` : `; RSI ${nf(r.rsi, 0)}, sin extremos`;
   const ra = r.r1a == null ? "" : ` En un año, ${LB(`${sgn(r.r1a, 0)} %`, r.r1a >= 0 ? "pos" : "neg")}.`;
   return `Técnico ${LB(v, cv)}${mm}${rsi}.${ra} Filtro sin ventaja demostrada.`;
+}
+/* 21 · lectura según Murphy (reglas y páginas en claude/murphy-f21-reglas.md) */
+const TCLS = (t) => (t === "alcista" ? "pos" : t === "bajista" ? "neg" : "");
+function lecMurphy(m, cur = "") {
+  const p = [], u = cur ? " " + cur : "";
+  const d = m.diaria, w = m.semanal;
+  if (d && w) p.push(d === w && d !== "mixta" ? `Según Murphy, la tendencia es ${LB(d, TCLS(d))} en diario y en semanal: ${LB("coinciden", TCLS(d))}, tendencia fuerte.`
+    : `Según Murphy, la tendencia diaria es ${LB(d, TCLS(d))} y la semanal ${LB(w, TCLS(w))}${d === "mixta" || w === "mixta" ? "" : ": no coinciden"}.`);
+  if (m.lateral) p.push(`Las medias están ${LB("planas", "warn")} y el precio las cruza: en mercado lateral las medias dan señales falsas.`);
+  const S = m.soporte, R = m.resistencia;
+  if (S && R) p.push(`El precio (${nf(m.precio, 2)}) está entre el ${LB(`soporte ${nf(S.p, 2)}`)} (${S.cambio_papel ? "antiguo máximo" : "mínimo"} del ${fmtDate(S.fecha)}, ${sgn(S.dist, 1)} %) y la ${LB(`resistencia ${nf(R.p, 2)}`)} (${R.cambio_papel ? "antiguo mínimo" : "máximo"} del ${fmtDate(R.fecha)}, ${sgn(R.dist, 1)} %).`);
+  else if (R) p.push(`${LB("Sin soporte", "warn")} en el último año: el precio está en mínimos de 12 meses; la resistencia más cercana es ${LB(nf(R.p, 2))} (${sgn(R.dist, 1)} %).`);
+  else if (S) p.push(`${LB("Sin resistencia")} en el último año: el precio está en máximos de 12 meses; el soporte más cercano es ${LB(nf(S.p, 2))} (${sgn(S.dist, 1)} %).`);
+  if (R) p.push(`Por tanto, la ruptura al alza solo vale con un ${LB(`cierre sobre ${nf(R.rompe, 2)}${u}`)} (3 % más allá) o dos cierres seguidos sobre ${nf(R.p, 2)}; el intradía no basta.`);
+  if (m.ruptura) p.push(`${LB(m.ruptura.lado === "alcista" ? "Acaba de romper al alza" : "Acaba de romper a la baja", m.ruptura.lado === "alcista" ? "pos" : "neg")} el nivel ${nf(m.ruptura.nivel, 2)}: al inicio de un movimiento el RSI pesa poco.`);
+  const t = m.retro;
+  if (t && t.pct != null && t.zona !== "sin retroceso") {
+    const z = t.zona === "33-50 %" ? `dentro de la zona normal (33-50 %)${t.sube ? ", donde Murphy sitúa la zona de compra en tendencia alcista" : ""}` : t.zona === "menos de un tercio" ? "menos de un tercio, una corrección pequeña" : t.zona === "50-66 %" ? "entre la mitad y dos tercios" : t.zona === "más de dos tercios" ? "más de dos tercios, el máximo habitual: el tramo se debilita" : "más del 100 %: el tramo queda anulado";
+    p.push(`Ha devuelto el ${LB(`${nf(t.pct, 0)} %`, t.zona === "33-50 %" ? "" : t.pct > 66 ? "warn" : "")} de su último tramo ${t.sube ? "alcista" : "bajista"}, ${z}.`);
+  }
+  const q = m.rsi;
+  if (q?.v != null) {
+    let x = q.estado === "sobrecompra" ? `${LB(`RSI ${nf(q.v, 0)}: sobrecompra`, "warn")} (umbral ${q.alto}${q.alto === 80 ? ", porque la tendencia es fuerte" : ""})${m.fuerte ? "; en tendencia fuerte vender solo por esto es prematuro" : ""}`
+      : q.estado === "sobreventa" ? `${LB(`RSI ${nf(q.v, 0)}: sobreventa`, "warn")} (umbral ${q.bajo}${q.bajo === 20 ? ", porque la tendencia es fuerte" : ""})${m.fuerte ? "; en tendencia fuerte comprar solo por esto es prematuro" : ""}`
+      : `RSI ${nf(q.v, 0)}, sin extremos (umbrales ${q.alto}/${q.bajo})`;
+    if (q.div) x += `; además, ${LB(`divergencia ${q.div.tipo}`, q.div.tipo === "alcista" ? "pos" : "neg")} ${q.div.confirmada ? "confirmada" : "sin confirmar"} (precio ${q.div.tipo === "bajista" ? "más alto" : "más bajo"} con el RSI de ${nf(q.div.r1, 0)} a ${nf(q.div.r2, 0)})`;
+    p.push(x + ".");
+  }
+  const fi = m.fr_indice, fs = m.fr_sector;
+  if (fi || fs) {
+    const one = (f, ref) => `${LB(f.sube ? "mejor" : "peor", f.sube ? "pos" : "neg")} que ${ref} (${sgn(f.c3m, 1)} % en 3 meses)`;
+    p.push(`Fuerza relativa: ${[fi && one(fi, m.ref_nombre || "su índice"), fs && one(fs, "su sector")].filter(Boolean).join(" y ")}.`);
+  }
+  return p.join(" ");
+}
+function tabMurphy(m, cur = "", res = null) {
+  if (!m) return '<div class="hint">Sin lectura de Murphy (historia de precios insuficiente).</div>';
+  const u = esc(cur || ""), lvl = (x, t) => !x ? `<tr><td>${t}</td><td colspan="4" class="hint">${t === "Resistencia" ? "Sin resistencia en el último año (máximos de 12 meses)" : "Sin soporte en el último año (mínimos de 12 meses)"}</td></tr>`
+    : `<tr><td>${t}</td><td><b>${nf(x.p, 2)}</b></td><td>${fmtDate(x.fecha)} · ${x.cambio_papel ? (t === "Soporte" ? "antiguo máximo (cambio de papeles)" : "antiguo mínimo (cambio de papeles)") : x.origen} · cierre ${nf(x.cierre, 2)}</td><td class="${x.dist >= 0 ? "pos" : "neg"}">${sgn(x.dist, 1)} %</td><td>${nf(x.rompe, 2)}</td></tr>`;
+  const niv = `<div class="apu-s">Niveles (velas diarias, último año)</div><div class="rsk-scroll"><table class="ft inf-t"><thead><tr><th></th><th>Nivel (intradía)</th><th>Origen</th><th>Distancia</th><th>Ruptura válida (3 %)</th></tr></thead><tbody>${lvl(m.resistencia, "Resistencia")}${lvl(m.soporte, "Soporte")}</tbody></table></div>
+    <div class="hint">Soporte = mínimo de reacción previo; resistencia = máximo de reacción previo (extremo de ±20 sesiones); un nivel roto cambia de papel (Murphy, cap. 4, pp. 81-89). La ruptura vale con un cierre un 3 % más allá o dos cierres seguidos (pp. 97-98).${m.ult_min || m.ult_max ? ` Último mínimo de reacción: ${m.ult_min ? `${nf(m.ult_min.p, 2)} (${fmtDate(m.ult_min.fecha)})` : "—"}; último máximo: ${m.ult_max ? `${nf(m.ult_max.p, 2)} (${fmtDate(m.ult_max.fecha)})` : "—"}. Romperlos es el primer aviso de cambio de tendencia (pp. 83-84).` : ""}</div>`;
+  const t = m.retro;
+  const ret = t ? `<div class="apu-s" style="margin-top:8px">Retroceso del último tramo</div><table class="ft inf-t"><tbody>
+      <tr><td>Tramo</td><td>${t.sube ? "Subida" : "Bajada"} de ${nf(t.desde[1], 2)} (${fmtDate(t.desde[0])}) a ${nf(t.hasta[1], 2)} (${fmtDate(t.hasta[0])}) · tramos de más del ${nf(t.filtro, 0)} %</td></tr>
+      <tr><td>Devuelto</td><td><b>${nf(t.pct, 0)} %</b> · ${esc(t.zona)}</td></tr>
+      <tr><td>Niveles</td><td>33 %: ${nf(t.n33, 2)} · 50 %: ${nf(t.n50, 2)} · 66 %: ${nf(t.n66, 2)}</td></tr></tbody></table>
+    <div class="hint">Las correcciones suelen devolver entre un tercio y la mitad del tramo; dos tercios es el máximo habitual (Murphy, cap. 4, p. 112).</div>` : "";
+  const g = (x) => (x == null ? "—" : x);
+  const lista = [["Tendencia diaria (medias de 50 y 200)", `${g(m.diaria)} · media de 50 ${g(m.m50_dir)}, de 200 ${g(m.m200_dir)}`, "cap. 9, pp. 228-229"],
+    ["Tendencia semanal (media de 40 semanas)", `${g(m.semanal)} · media ${g(m.m40s_dir)}${m.m40s ? ` (${nf(m.m40s, 2)})` : ""}`, "cap. 9, p. 240"],
+    ["Soporte y resistencia", `${m.soporte ? nf(m.soporte.p, 2) : "—"} / ${m.resistencia ? nf(m.resistencia.p, 2) : "—"}`, "cap. 4, pp. 81-90"],
+    ["Retroceso 33-50-66 %", t ? `${nf(t.pct, 0)} %` : "sin tramo claro", "cap. 4, p. 112"],
+    ["Osciladores (RSI 14)", m.rsi?.v != null ? `${nf(m.rsi.v, 1)} · umbrales ${m.rsi.alto}/${m.rsi.bajo}` : "—", "cap. 10, pp. 266-268"],
+    ["Divergencias", m.rsi?.div ? `${m.rsi.div.tipo} ${m.rsi.div.confirmada ? "confirmada" : "sin confirmar"} (${fmtDate(m.rsi.div.f1)} y ${fmtDate(m.rsi.div.f2)})` : "ninguna en 60 días", "cap. 10, pp. 266-269"],
+    ["Fuerza relativa", [m.fr_indice && `índice ${m.fr_indice.sube ? "mejor" : "peor"} (${sgn(m.fr_indice.c3m, 1)} %)`, m.fr_sector && `sector ${m.fr_sector.sube ? "mejor" : "peor"} (${sgn(m.fr_sector.c3m, 1)} %)`].filter(Boolean).join(" · ") || "—", "cap. 17, pp. 446-447"]];
+  const lis = `<div class="apu-s" style="margin-top:8px">Lista de comprobación de Murphy (cap. 19, p. 476)</div><div class="rsk-scroll"><table class="ft inf-t"><tbody>${lista.map(([a, b, c]) => `<tr><td>${a}</td><td>${esc(b)}</td><td class="hint">${c}</td></tr>`).join("")}</tbody></table></div>
+    <div class="hint">No cubierto todavía: volumen, huecos, figuras de precio, ondas de Elliott, Fibonacci, ciclos, punto y figura y opinión contraria. Konkorde no está en Murphy: sin lectura en el informe (sigue en el gráfico).</div>`;
+  const P = m.plan, nr = res ? daysTo(res) : null;
+  const plan = P ? `<div class="apu-s" style="margin-top:8px">${nr != null && nr >= 0 && nr <= 30 ? `Plan tras resultados (${fmtDate(res)})` : "Plan por reglas"}</div><table class="ft inf-t"><tbody>
+      <tr><td>Entrada</td><td>${nf(m.precio, 2)} ${u}${nr != null && nr >= 0 && nr <= 30 ? " · con resultados en " + nr + " días, recalcula con el primer cierre después de publicarlos" : ""}</td></tr>
+      <tr><td>Protección</td><td>${nf(P.stop, 2)} (soporte menos 1 vez la volatilidad diaria, ${nf(m.atr, 2)}) · riesgo ${nf(P.riesgo_pct, 1)} %</td></tr>
+      <tr><td>Objetivo</td><td>${nf(P.objetivo, 2)} (resistencia) · recorrido ${sgn(P.premio_pct, 1)} %</td></tr>
+      <tr><td>Recompensa / riesgo</td><td><b class="${P.ok ? "pos" : "warn"}">${nf(P.rr, 1)} a 1</b> · ${P.ok ? "llega al 3 a 1 que exige Murphy" : "no llega al 3 a 1 que exige Murphy"}${m.diaria === "bajista" ? ' · <span class="warn">la tendencia diaria es bajista: comprar iría contra ella</span>' : ""}</td></tr></tbody></table>
+    <div class="hint">Murphy: solo operaciones con recompensa al menos 3 veces el riesgo; protección según la volatilidad; riesgo máximo por valor, 5 % del capital, y compromiso, 10-15 % (cap. 16, pp. 417-419). Informativo, sin ventaja demostrada; no es asesoramiento.</div>` : "";
+  return niv + ret + plan + lis;
 }
 function lecLista(cr) {
   const n = (k) => cr.filter((x) => x[1] === k).length;
@@ -917,7 +983,7 @@ function lecDescomp(R, cur) {
   const p = R.partes.map(([t, v]) => `${t}: ${LB(`${sgn(v, 2)} ${cur}`, "")} (${sgn(pc(v), 0)} %)`);
   return `La diferencia de ${LB(`${sgn(R.D, 2)} ${cur}`)} entre el objetivo y nuestro valor a 12 meses se reparte así: ${p[0]}; ${p[1]}; y ${p[2]}.`;
 }
-window.SCRLectura = { lecTecnico, lecLista, lecValor, lecRiesgo, lecEvento, lecMercado, descomp, lecDescomp };
+window.SCRLectura = { lecTecnico, lecMurphy, tabMurphy, lecLista, lecValor, lecRiesgo, lecEvento, lecMercado, descomp, lecDescomp };
 /* Resumen del bloque 1: una cláusula corta por bloque; mercado y evento se completan al cargar (#flec-mkt, #flec-evt) */
 function lecResValor(E, cur) {
   if (!E || E.na) return "sin valoración por flujo de caja";
@@ -1048,7 +1114,8 @@ function decision(c, o) {
         <td>${b12 ? `${nf(b12, 2)} ${cur} (<span class="${b12 >= r.precio ? "pos" : "neg"}">${sgn((b12 / r.precio - 1) * 100, 0)} %</span>): escenario base de hoy (${nf(b.px, 2)}) llevado a 12 meses al ${nf(E.k, 1)} %` : "Sin escenario base"}</td></tr>
       <tr><td>Veces el beneficio</td><td>${r.per_fwd > 0 ? `Precio / beneficio previsto: ${nf(r.per_fwd, 1)}×` : "—"}</td><td>${r.per > 0 ? `Precio / beneficio pasado: ${nf(r.per, 1)}×` : "—"}</td></tr></tbody></table></div>
     <div class="hint">El objetivo de los analistas es un precio a 12 meses, normalmente un múltiplo del beneficio previsto «ajustado»; nuestro valor es un flujo de caja libre descontado al coste medio del capital, con los pagos en acciones restados como gasto (sin contar además la dilución). Arriba, la diferencia descompuesta en sus partes.</div>`;
-  /* 8 · señales de mercado: técnico con los mismos precios que el gráfico */
+  /* 8 · señales de mercado: técnico con los mismos precios que el gráfico; 21 · lectura de Murphy */
+  const mur = c.d?.murphy ? { ...c.d.murphy, ref_nombre: !r.sym.includes(".") ? "el S&P 500" : r.region === "Europa" ? "el Euro Stoxx 50" : "su índice" } : null;
   const tec = `<table class="ft inf-t"><tbody>
       <tr><td>Técnico</td><td><b class="${r.veredicto === "Alcista" ? "pos" : r.veredicto === "Bajista" ? "neg" : ""}">${esc(r.veredicto || "—")}</b>${r.motivo_tec ? ` · <span class="hint">${esc(r.motivo_tec)}</span>` : ""}</td></tr>
       <tr><td>Medias</td><td>${r.sma50 ? `50 sesiones ${nf(r.sma50, 2)} · ` : ""}${r.sma200 ? `200 sesiones ${nf(r.sma200, 2)}` : "—"}${r.sobre_mm200 != null ? ` · precio <b>${r.sobre_mm200 === true ? "sobre" : "bajo"}</b> la de 200` : ""}</td></tr>
@@ -1068,7 +1135,7 @@ function decision(c, o) {
     ${blk("5", "Lista de comprobación", `${lecP(lecLista(cr))}${lecDet(`<div class="dc-cs">${filas}</div>`, "Ver los 8 criterios")}`, "8 criterios · reglas fijas")}
     ${blk("6", "Valoración · valor hoy y a 12 meses", `${lecP(lecValor(o.E, r.precio, cur))}${escenBar(o.E, r)}${E ? lecDet(metodoValor(E, cur), "Ver método, coste del capital y sensibilidad") : ""}`, "valor por acción según sus cuentas")}
     ${blk("7", "Riesgo", `${lecP(lecRiesgo(wR, o.B, TR))}${lecDet(o.riesgo, "Ver escenarios, su bolsa, balance y geopolítica")}`, "stress test, su bolsa, balance, geopolítica")}
-    ${blk("8", "Señales de mercado", `${lecP(lecTecnico(r))}${lecDet(tec, "Ver técnico")}<div class="apu-s" style="margin-top:8px">Catalizadores</div><div id="fcat"><div class="skel" style="height:120px"></div></div>`, "técnico, directivos, noticias")}
+    ${blk("8", "Señales de mercado", `${lecP(lecTecnico(r, mur, cur))}${lecDet(tabMurphy(mur, cur, r.resultados) + tec, "Ver niveles, retroceso, plan y lista de Murphy")}<div class="apu-s" style="margin-top:8px">Catalizadores</div><div id="fcat"><div class="skel" style="height:120px"></div></div>`, "técnico, directivos, noticias")}
     <div class="dc-noprint">${box("Tu decisión", `<div class="f-ev">${myResearch(c)}</div><button class="link-btn" data-fsec="evidencia">Horizontes, métodos y fuentes en Evidencia →</button>`, "diario")}</div>
     <section class="dc-met"><b>9 · Método.</b> Colores: <span class="pos">verde favorable</span>, <span class="neg">rojo desfavorable</span>, <span class="warn">ámbar dudoso o a vigilar</span>. Etiqueta por reglas fijas (nota, técnico, balance, PER frente a su sector, riesgo de su bolsa, stress test); ninguna ha demostrado por sí sola batir al mercado. Técnico y niveles con los precios sin ajustar del gráfico (como TradingView). Escenarios por reglas, no precio objetivo. Fuentes: SEC, Yahoo (uso personal) y módulos del screener. ${n("sd") ? `${n("sd")} criterio(s) sin dato.` : ""}</section>
   </div>`;

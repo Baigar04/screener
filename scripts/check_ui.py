@@ -1019,6 +1019,33 @@ def valoracion_f20(pg, base):
             check(f"20 {sym}: frase de la diferencia o motivo de no descomponer", "no se descompone" in d["lec3"] or "no es fiable" in d["lec3"] or "Sin datos" in d["lec3"] or "Ningún analista" in d["lec3"], d["lec3"][:160])
 
 
+def murphy_f21(pg, base):
+    """Fase 21: el bloque 8 lee la tendencia según Murphy y la tabla de niveles da las mismas cifras que los datos (data/t)."""
+    for sym in ("AVGO", "JPM", "SAN.MC"):
+        pg.goto(base + "#/empresa/" + sym)
+        try:
+            pg.wait_for_selector("#view .dc", timeout=60000)
+        except Exception:  # noqa: BLE001
+            check(f"21 {sym}: informe cargado", False, "no carga"); continue
+        pg.wait_for_timeout(2500)
+        d = pg.evaluate("""async (sym) => {
+            const b8 = [...document.querySelectorAll('#view .dc .dc-b')].find(b => /Señales de mercado/.test(b.querySelector('h2')?.textContent || ''));
+            const det = b8 ? b8.querySelector('details') : null; if (det) det.open = true;
+            const t = await fetch('data/t/' + sym.replace('/', '_') + '.json').then(r => r.ok ? r.json() : null).catch(() => null);
+            return { txt: b8 ? b8.querySelector('.lec')?.textContent || '' : '', tab: det ? det.textContent : '', m: t ? t.murphy || null : null };
+        }""", sym)
+        m = d["m"]
+        if not m:
+            check(f"21 {sym}: sin lectura de Murphy en los datos y sin frase", "Según Murphy" not in d["txt"], d["txt"][:120]); continue
+        es = lambda x: f"{x:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".") if x is not None else "—"  # noqa: E731
+        S, R = m.get("soporte"), m.get("resistencia")
+        print(f"     MURPHY {sym}: diaria {m.get('diaria')} · semanal {m.get('semanal')} · soporte {S and S['p']} ({S and S['fecha']}) · resistencia {R and R['p']} ({R and R['fecha']}) · retroceso {(m.get('retro') or {}).get('pct')} % · RSI {(m.get('rsi') or {}).get('v')} · plan {(m.get('plan') or {}).get('rr')}", flush=True)
+        check(f"21 {sym}: frase de Murphy con tendencia y «sin ventaja demostrada»", "Según Murphy" in d["txt"] and "Sin ventaja demostrada" in d["txt"], d["txt"][:160])
+        ok = all(es(x["p"]) in d["tab"] for x in (S, R) if x) and all(es(x["p"]) in d["txt"] for x in (S, R) if x)
+        check(f"21 {sym}: niveles de la frase y de la tabla = datos", ok, f"{S and es(S['p'])} / {R and es(R['p'])}")
+        check(f"21 {sym}: lista de Murphy y plan recompensa/riesgo", "cap. 19, p. 476" in d["tab"] and ("a 1" in d["tab"] or not m.get("plan")), d["tab"][:120])
+
+
 def europa_f13(pg, base):
     """Fase 13: un valor europeo con cuentas ESEF muestra la tabla y su historia de múltiplos anual."""
     pg.goto(base + "#/hoy")
@@ -1142,7 +1169,7 @@ def main():
         errs = []
         where = ["inicio"]
         pg.on("pageerror", lambda e: errs.append(f"{where[0]}: {e}"))
-        for fn in (fichas, navegacion, movil, fase2, tanda2, fase5, fase6, fase7, fase9, diseno1, diseno3, ranking, grafico, riesgo, geopolitica, escenarios, r1, r2, r3, r4, radar, contagio, ra4, fuentes, interfaz_f4, interfaz_f5, riesgo_f6, anchos, cartera_n, multiplos_f9, robustez_f10, area_vieja, europa_f13, informe_15a, stress_f16, mercado_f17, opciones_f18, lectura_f19, valoracion_f20):
+        for fn in (fichas, navegacion, movil, fase2, tanda2, fase5, fase6, fase7, fase9, diseno1, diseno3, ranking, grafico, riesgo, geopolitica, escenarios, r1, r2, r3, r4, radar, contagio, ra4, fuentes, interfaz_f4, interfaz_f5, riesgo_f6, anchos, cartera_n, multiplos_f9, robustez_f10, area_vieja, europa_f13, informe_15a, stress_f16, mercado_f17, opciones_f18, lectura_f19, valoracion_f20, murphy_f21):
             try:
                 fn(pg, base)
             except Exception as e:  # noqa: BLE001

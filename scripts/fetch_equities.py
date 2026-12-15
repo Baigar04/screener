@@ -27,6 +27,8 @@ import numpy as np
 import pandas as pd
 import yfinance as yf
 
+import murphy
+
 ROOT = os.path.join(os.path.dirname(__file__), "..")
 DATA = os.path.join(ROOT, "data")
 SITE = os.environ.get("SITE_URL", "https://baigar04.github.io/screener/")
@@ -512,32 +514,7 @@ def rsi(c, n=14):
     return 100 - 100 / (1 + up / dn)
 
 
-FACTORES_SPLIT = (2, 3, 4, 5, 8, 10, 15, 20, 25, 30, 40, 50)
-
-
-def desplit(df):
-    """Yahoo a veces no ajusta un split (sobre todo los contrasplits): un salto diario que coincide con un factor
-    de split típico (2:1, 1:10…) se ajusta hacia atrás, como hace la web (splitSafe en carteras.js)."""
-    df = df.copy()
-    c = df["Close"]
-    for i in range(1, len(c)):
-        a, b = c.iloc[i - 1], c.iloc[i]
-        if not (a and b) or a != a or b != b:
-            continue
-        q = b / a
-        if 0.6 < q < 1.6:
-            continue
-        for k in FACTORES_SPLIT:
-            f = k if abs(q / k - 1) < 0.04 else 1 / k if abs(q * k - 1) < 0.04 else None
-            if f:
-                for col in ("Open", "High", "Low", "Close"):
-                    if col in df:
-                        df.iloc[:i, df.columns.get_loc(col)] *= f
-                if "Volume" in df:
-                    df.iloc[:i, df.columns.get_loc("Volume")] /= f
-                c = df["Close"]
-                break
-    return df
+from velas import FACTORES_SPLIT, desplit  # noqa: E402,F401  (fase 21: compartido con la validación)
 
 
 def technical(df):
@@ -631,6 +608,7 @@ def yahoo_quarters(sym):
     return out[-8:]
 
 
+MURPHY = {}        # fase 21: recuento de la lectura de Murphy en el universo
 MOMENTOS = {}      # fase 18: resultados por momento de publicación (a, c, s, ?, sin campo = aún sin refrescar)
 MAX_EVENTO = 400   # empresas con resultados recientes que se refrescan fuera de su turno
 
@@ -985,6 +963,37 @@ def val_hist(c, anual, mcap):
 NVH = [0]
 
 
+def grupo_murphy(s):
+    return "US" if "." not in s else "Asia" if s.endswith(ASIA_SUFFIX) else "EU"
+
+
+def referencias_murphy(frames, cache, U):
+    """Fase 21: cierre del S&P 500 y del Euro Stoxx 50 y nivel equiponderado de cada sector (por bolsa) para la fuerza relativa."""
+    idx = {}
+    for k, y in (("SP", "^GSPC"), ("SX", "^STOXX50E")):
+        try:
+            d = yf.download(y, period="5y", interval="1d", auto_adjust=False, progress=False)
+            if isinstance(d.columns, pd.MultiIndex):
+                d.columns = d.columns.get_level_values(0)
+            idx[k] = d["Close"].dropna()
+        except Exception as e:  # noqa: BLE001
+            log("Murphy: sin índice", y, e)
+    grupos = {}
+    for s in frames:
+        sec = (cache.get(s) or {}).get("sector") or GICS_YAHOO.get(U.get(s, {}).get("gics_sector"), U.get(s, {}).get("gics_sector"))
+        if sec:
+            grupos.setdefault((grupo_murphy(s), sec), []).append(s)
+    secl = {}
+    for key, ss in grupos.items():
+        if len(ss) < 5:
+            continue
+        rets = pd.DataFrame({s: frames[s]["Close"].pct_change() for s in ss}).sort_index()
+        rets = rets[rets.notna().sum(axis=1) > len(ss) * 0.5]
+        secl[key] = (1 + rets.mean(axis=1).fillna(0)).cumprod()
+    log(f"Murphy: índices {sorted(idx)} · {len(secl)} sectores por bolsa")
+    return idx, secl
+
+
 def main():
     os.makedirs(os.path.join(DATA, "t"), exist_ok=True)
     os.makedirs(os.path.join(DATA, "p"), exist_ok=True)
@@ -1053,6 +1062,7 @@ def main():
             log("trimestres Yahoo", s, str(e)[:80])
         time.sleep(0.3)
     log(f"Trimestres de respaldo (Yahoo): {sum(1 for v in YQ.values() if v)} de {len(stale_q)} empresas sin trimestres SEC recientes")
+    IDXC, SECL = referencias_murphy(frames, cache, U)
     rows = []
     for s in syms:
         f = cache.get(s, {})
@@ -1082,6 +1092,25 @@ def main():
             fr_t = raw.get(s, frames[s])
             tec, s50, s200 = technical(fr_t)
             r.update(tec)
+            # fase 21: lectura de Murphy (niveles por pivotes, retrocesos, RSI con su umbral, divergencias, fuerza relativa)
+            try:
+                ref = IDXC.get("SP") if "." not in s else IDXC.get("SX") if r["region"] == "Europa" else None
+                m = murphy.lectura(desplit(fr_t), idx=ref, sector=SECL.get((grupo_murphy(s), r.get("sector"))), cadj=frames[s]["Close"])
+            except Exception as e:  # noqa: BLE001
+                m = None
+                log("Murphy", s, str(e)[:120])
+            if m:
+                detail["murphy"] = m
+                inv = murphy.invalidacion(m, r.get("veredicto"))
+                if inv is not None:
+                    r["invalidacion"] = inv
+                r["soporte"] = m["soporte"]["p"] if m.get("soporte") else None
+                r["resistencia"] = m["resistencia"]["p"] if m.get("resistencia") else None
+                for k, ok in (("con lectura", True), ("soporte", m.get("soporte")), ("resistencia", m.get("resistencia")), ("retroceso", m.get("retro")),
+                              ("divergencia", (m.get("rsi") or {}).get("div")), ("fuerza frente al índice", m.get("fr_indice")),
+                              ("fuerza frente al sector", m.get("fr_sector")), ("tendencia fuerte", m.get("fuerte")),
+                              ("plan 3 a 1", (m.get("plan") or {}).get("ok"))):
+                    MURPHY[k] = MURPHY.get(k, 0) + bool(ok)
             r["fuente_precio"] = "Tiingo" if s in TIINGO_USED else "Yahoo"
             c = frames[s]["Close"]
             tail = desplit(fr_t)["Close"].iloc[-252:]
@@ -1150,6 +1179,7 @@ def main():
         log("  Control GBp", uk["sym"], "mcap Yahoo", uk["mcap"], "· acciones×precio/100", round(uk["acciones"] * uk["precio"] / 100))
     log("Monedas:", {c: round(v, 4) for c, v in fx.items() if not c.startswith("_")}, "· con mcap_usd:", sum(1 for r in rows if r.get("mcap_usd")))
     log("Historial de múltiplos (ficha de tesis):", NVH[0], "valores · con datos para DCF:", sum(1 for x in rows if x.get("acciones")))
+    log("Lectura de Murphy (fase 21):", json.dumps(MURPHY, ensure_ascii=False))
     log("Resultados por momento de publicación (fase 18; a antes de abrir, c tras el cierre, s en sesión, ? sin hora fiable):", json.dumps(MOMENTOS, ensure_ascii=False))
     stats = {}
     for reg, sub in (("Todos", rows), ("EE. UU.", [r for r in rows if r["region"] == "EE. UU."]),
