@@ -134,7 +134,9 @@ jobs:
         run: |
           mkdir -p m/data/t
           for f in universe.json stress.json geo.json risk.json prob.json macro.json; do curl -fsSL "https://baigar04.github.io/screener/data/$f" -o "m/data/$f" || true; done
-          for s in AAPL MSFT NVDA KO JNJ SAN.MC ITX.MC IBE.MC RHM.DE LDO.MI BA.L SAP.DE 7203.T 005930.KS TSLA PLTR AMZN IDR.MC ASML.AS SHEL.L; do curl -fsSL "https://baigar04.github.io/screener/data/t/$s.json" -o "m/data/t/$s.json" || true; done
+          mkdir -p m/data/p
+          for s in AAPL MSFT NVDA KO JNJ SAN.MC ITX.MC IBE.MC RHM.DE LDO.MI BA.L SAP.DE 7203.T 005930.KS TSLA PLTR AMZN IDR.MC ASML.AS SHEL.L AVGO JPM XOM; do curl -fsSL "https://baigar04.github.io/screener/data/t/$s.json" -o "m/data/t/$s.json" || true; curl -fsSL "https://baigar04.github.io/screener/data/p/$s.json" -o "m/data/p/$s.json" || true; done
+          for s in IDX_SP500 IDX_STOXX50; do curl -fsSL "https://baigar04.github.io/screener/data/p/$s.json" -o "m/data/p/$s.json" || true; done
           echo "MUESTRAB64:$(tar -C m -czf - data | base64 -w0)"
       - name: Copia legible en el registro (gzip + base64)
         run: |
