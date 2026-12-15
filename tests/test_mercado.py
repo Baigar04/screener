@@ -61,6 +61,7 @@ def test_leer_y_registro():
 def test_alarma_dudosos_17r():
     import fetch_mercado as M
     assert M.alarmas({"dudoso": 75}, 1749) == []                    # 4,3 % (11-dic): sin alarma
-    a = M.alarmas({"dudoso": 100}, 1749)
-    assert len(a) == 1 and "5,7" not in a[0] and "5.7 %" in a[0]
+    assert M.alarmas({"dudoso": 202}, 3840) == []                   # 5,3 % (15-dic, universo completo): lo normal, sin alarma
+    a = M.alarmas({"dudoso": 300}, 3840)
+    assert len(a) == 1 and "7.8 %" in a[0] and "> 7 %" in a[0]
     assert M.alarmas({}, 0) == []

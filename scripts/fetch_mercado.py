@@ -212,7 +212,7 @@ def resumen(cache, filas):
             "avisos": av, "alarmas": alarmas(av, sum(1 for c in vivos.values() if c["tiene"]["objetivo"]))}
 
 
-ALARMA_DUDOSOS = 0.05   # 17-r: si más del 5 % de los objetivos son dudosos, la fuente puede haber empeorado (11-dic: 4,3 %)
+ALARMA_DUDOSOS = 0.07   # 17-r: si más del 7 % de los objetivos son dudosos, la fuente puede haber empeorado (con el universo completo lo normal es 5,3 %, 15-dic)
 
 
 def alarmas(av, con_objetivo):
