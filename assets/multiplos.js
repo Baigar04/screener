@@ -85,8 +85,10 @@ function historiaAnual(esef, precios, monedaCot) {
   const c = ajustar(precios.c), pts = puntos(precios.t, c), serie = { per: [], ps: [], pb: [] };
   const anios = esef.a.slice().sort((x, y) => (x[A.alta] < y[A.alta] ? -1 : 1));
   for (const [t, p0] of pts) {
+    /* el ejercicio más reciente (por cierre) de los ya dados de alta en esa fecha; antes se tomaba el último dado de alta y
+       una presentación tardía de un ejercicio viejo lo tapaba (Santander volvió a presentar 2020 el 20-oct-2026) */
     const ya = anios.filter((x) => x[A.alta] && x[A.alta] <= t);
-    const u = ya[ya.length - 1];
+    const u = ya.reduce((m, x) => (!m || x[A.cierre] > m[A.cierre] ? x : m), null);
     if (!u || dias(u[A.cierre], t) > 548) continue;
     const p = p0 * k, bpa = u[A.bpa_dil] ?? u[A.bpa], acc = u[A.acc];
     if (bpa > 0) serie.per.push([t, p / bpa]);
