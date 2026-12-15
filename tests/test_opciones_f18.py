@@ -82,3 +82,27 @@ def test_registro_una_foto_y_vigencia():
     assert O.registrar(reg, {"X": c})[0] == 1 and O.registrar(reg, {"X": dict(c, mov=12.0)})[0] == 0
     assert reg[0]["mov_impl"] == 10.0                                     # nunca se reescribe una foto
     assert O.vigente(c, date(2026, 12, 14)) and not O.vigente(c, date(2026, 12, 16))
+
+
+def test_f18_straddle_interpolado_si_el_strike_queda_lejos():
+    """15-dic (GIS): precios de ejercicio cada 2,5 y la acción a 31,2: se interpola entre 30 y 32,5."""
+    calls = [_op(30, 1.35, 1.45), _op(32.5, 0.25, 0.3)]
+    puts = [_op(30, 0.25, 0.3), _op(32.5, 1.6, 1.7)]
+    r = O.calcular(calls, puts, 31.2, "2026-12-18", AHORA)
+    w = (31.2 - 30) / 2.5
+    s_esp = (1 - w) * (1.4 + 0.275) + w * (0.275 + 1.65)
+    assert r["fiable"] and r["interp"]["k_lo"] == 30 and r["interp"]["k_hi"] == 32.5
+    assert abs(r["straddle"] - round(s_esp, 3)) < 1e-3 and abs(r["mov"] - round(100 * s_esp / 31.2, 2)) < 1e-2
+    # sin la interpolación habría salido 1,675 / 31,2 = 5,37 % (con valor intrínseco)
+    r2 = O.calcular([_op(30, 1.35, 1.45)], [_op(30, 0.25, 0.3)], 31.2, "2026-12-18", AHORA)
+    assert not r2["fiable"] and "dos lados" in r2["motivos"][0]
+
+
+def test_f18_sesion_desde_las_10_y_ventana_del_evento():
+    assert not O.en_sesion(pd.Timestamp("2026-12-15 14:35", tz="UTC"))   # 9:35 en Nueva York: cotizaciones vacías
+    assert O.en_sesion(pd.Timestamp("2026-12-15 15:05", tz="UTC"))
+    hoy = O.TODAY
+    c = {"fiable": True, "f": f"{hoy}T15:00:00+00:00", "fecha_res": str(hoy + __import__('datetime').timedelta(days=86))}
+    assert not O.vigente(c, hoy)                                          # resultados a 3 meses (ORCL tras publicar)
+    c["fecha_res"] = str(hoy + __import__('datetime').timedelta(days=2))
+    assert O.vigente(c, hoy)

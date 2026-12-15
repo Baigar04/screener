@@ -16,7 +16,7 @@ import re
 import sys
 import urllib.request
 from pathlib import Path
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 DATA = os.environ.get("VALIDATE_DATA_DIR") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data")
 SITE = os.environ.get("SITE_URL", "https://baigar04.github.io/screener/")
@@ -504,6 +504,11 @@ def v_opciones(d, prev):
         check(isinstance(x.get("f"), str) and x["f"][:19] <= ahora[:19], f"opciones: {p.stem} fecha de lectura inválida")
         v, fr, mo = x.get("venc"), x.get("fecha_res"), x.get("momento")
         check(v and fr and (v > fr or (v == fr and mo in ("a", "s"))), f"opciones: {p.stem} vencimiento {v} no recoge los resultados del {fr} ({mo})")
+        try:   # 15-dic: el evento tiene que caer en los 30 días siguientes a la lectura (ORCL salió con los resultados de marzo)
+            dd = (date.fromisoformat(fr) - date.fromisoformat(x["f"][:10])).days
+        except (TypeError, ValueError):
+            dd = -1
+        check(0 <= dd <= 30, f"opciones: {p.stem} resultados del {fr} fuera de los 30 días siguientes a la lectura")
         pr, st, mv = x.get("precio"), x.get("straddle"), x.get("mov")
         check(pr and pr > 0 and st and st > 0 and mv and abs(mv - 100 * st / pr) < 0.05, f"opciones: {p.stem} movimiento implícito incoherente")
         for leg in ("call", "put"):

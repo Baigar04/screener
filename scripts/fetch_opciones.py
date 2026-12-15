@@ -37,7 +37,8 @@ DIF_MAX = 0.25               # diferencial ≤ 25 % del punto medio
 OI_MIN = 100                 # interés abierto mínimo en la call y la put del straddle
 IV_MIN, IV_MAX = 0.05, 3.0   # volatilidad implícita aceptable
 CADUCA_HABILES = 1           # una lectura con más de 1 día hábil no se muestra
-NIVELES = (5, 10, 15)        # probabilidades para ±5, ±10 y ±15 %
+NIVELES = (5, 10, 15)
+LEJOS = 0.01                # si el precio de ejercicio más cercano está a más de un 1 % del precio, se interpola el straddle        # probabilidades para ±5, ±10 y ±15 %
 ERRORS = []
 
 
@@ -58,10 +59,11 @@ def ncdf(x):
 
 
 def en_sesion(ahora=None):
-    """Sesión regular de EE. UU. (9:30-16:00 hora de Nueva York, lunes a viernes)."""
+    """Sesión regular de EE. UU. con las cotizaciones ya formadas: 10:00-16:00 hora de Nueva York, lunes a viernes.
+    15-dic: una lectura lanzada por GitHub a las 9:35 dio compra y venta a 0 en 63 de 77 valores; se exige media hora de sesión."""
     a = pd.Timestamp(ahora or NOW).tz_convert(NY)
     m = a.hour * 60 + a.minute
-    return a.weekday() < 5 and 9 * 60 + 30 <= m < 16 * 60
+    return a.weekday() < 5 and 10 * 60 <= m < 16 * 60
 
 
 def habiles_entre(d1, d2):
@@ -132,6 +134,22 @@ def calcular(calls, puts, precio, venc, ahora=None):
     straddle = c["mid"] + p["mid"]
     F = K0 + c["mid"] - p["mid"]              # paridad put-call: precio a plazo implícito (incluye tipos y dividendos)
     v0 = (c["iv"] + p["iv"]) / 2
+    if abs(K0 - precio) / precio > LEJOS:
+        # 15-dic: con precios de ejercicio espaciados (GIS: 30 con la acción a 31,2) el straddle más cercano lleva valor
+        # intrínseco y exagera el movimiento; se interpola entre los dos que rodean al precio, si los dos son fiables
+        lo = max((k for k in comunes if k <= precio), default=None)
+        hi = min((k for k in comunes if k >= precio), default=None)
+        if lo is None or hi is None or lo == hi:
+            return {**out, "fiable": False, "motivos": ["sin precios de ejercicio a los dos lados del precio"]}
+        pl = [pierna(cs[lo]), pierna(ps[lo]), pierna(cs[hi]), pierna(ps[hi])]
+        if not all(x["ok"] for x in pl):
+            return {**out, "fiable": False, "motivos": ["precio de ejercicio lejos del precio y sin straddles fiables a los dos lados"]}
+        w = (precio - lo) / (hi - lo)
+        s_lo, s_hi = pl[0]["mid"] + pl[1]["mid"], pl[2]["mid"] + pl[3]["mid"]
+        straddle = (1 - w) * s_lo + w * s_hi
+        F = (1 - w) * (lo + pl[0]["mid"] - pl[1]["mid"]) + w * (hi + pl[2]["mid"] - pl[3]["mid"])
+        v0 = (1 - w) * (pl[0]["iv"] + pl[1]["iv"]) / 2 + w * (pl[2]["iv"] + pl[3]["iv"]) / 2
+        out["interp"] = {"k_lo": lo, "k_hi": hi, "s_lo": num(s_lo, 3), "s_hi": num(s_hi, 3), "w": num(w, 4)}
     probs = []
     for n in NIVELES:
         for sgn in (1, -1):
@@ -162,6 +180,11 @@ def leer(sym, yf):
     fres, mo = fecha_momento(pd.Timestamp(ts, unit="s"), tz)
     base = {"f": NOW.isoformat(timespec="seconds"), "fecha_res": fres, "momento": mo,
             "estimada": bool(info.get("isEarningsDateEstimate"))}
+    # 15-dic: tras publicar, la fuente ya da los resultados siguientes (ORCL: de 14-dic a 11-mar) y el straddle a 3 meses
+    # no mide el evento; solo se calcula si los resultados caen en los próximos 30 días y aún no han ocurrido
+    d = (date.fromisoformat(fres) - TODAY).days
+    if not (0 <= d <= VENTANA) or (d == 0 and mo in ("a", "s")):
+        return {**base, "fiable": False, "motivos": ["resultados fuera de la ventana de 30 días o ya publicados"]}
     if tz and tz != NY:
         return {**base, "fiable": False, "motivos": ["fuera de EE. UU."]}
     vencs = list(t.options or [])
@@ -253,9 +276,11 @@ def resumen(cache, objetivo):
 
 
 def vigente(c, hoy=TODAY):
+    """Lectura publicable: fiable, de hace como mucho 1 día hábil y de un evento que aún no ha pasado y cae en 30 días."""
     try:
-        return c.get("fiable") and habiles_entre(date.fromisoformat(c["f"][:10]), hoy) <= CADUCA_HABILES
-    except (KeyError, ValueError):
+        d = (date.fromisoformat(c["fecha_res"]) - hoy).days
+        return bool(c.get("fiable")) and habiles_entre(date.fromisoformat(c["f"][:10]), hoy) <= CADUCA_HABILES and 0 <= d <= VENTANA
+    except (KeyError, ValueError, TypeError):
         return False
 
 
@@ -270,14 +295,18 @@ def main():
     reg = json.loads(rpath.read_text()).get("registro", []) if rpath.exists() else []
     objetivo = SOLO or cola(filas, cache)
     log(f"Valores de EE. UU. con resultados en ≤ {VENTANA} días: {len(objetivo)} · tope {MAX_MIN} min")
-    t0, ok, fallos, esperas, i = time.time(), 0, 0, 0, 0
+    t0, ok, fallos, esperas, i, conservadas = time.time(), 0, 0, 0, 0, 0
     while i < len(objetivo):
         s = objetivo[i]
         if time.time() - t0 > MAX_MIN * 60:
             log(f"Tope de tiempo: quedan {len(objetivo) - i}")
             break
         try:
-            cache[s] = leer(s, yf); ok += 1; i += 1
+            nuevo, viejo = leer(s, yf), cache.get(s)
+            if not nuevo.get("fiable") and viejo and viejo.get("fiable") and viejo.get("fecha_res") == nuevo.get("fecha_res") and vigente(viejo):
+                conservadas += 1   # 15-dic: una lectura peor no tapa la última fiable del mismo evento
+                nuevo = {**viejo, "conservada": True, "motivo_nueva": (nuevo.get("motivos") or [""])[0]}
+            cache[s] = nuevo; ok += 1; i += 1
             c = cache[s]   # registro legible por valor (sirve para contrastar con otras fuentes)
             log(f"  {s}: {'fiable' if c.get('fiable') else 'no fiable'} · resultados {c.get('fecha_res')} ({c.get('momento')}) · vence {c.get('venc')} · "
                 f"precio {c.get('precio')} · strike {c.get('strike')} · call {(c.get('call') or {}).get('mid')} + put {(c.get('put') or {}).get('mid')} "
@@ -291,7 +320,7 @@ def main():
                 ERRORS.append(f"{s}: {type(e).__name__}: {str(e)[:120]}")
     nuevas, completados = registrar(reg, cache, yf)
     st = resumen(cache, objetivo)
-    log(f"Tiempo {(time.time() - t0) / 60:.1f} min · {ok} leídos, {fallos} con error, {esperas} esperas")
+    log(f"Tiempo {(time.time() - t0) / 60:.1f} min · {ok} leídos, {fallos} con error, {esperas} esperas · {conservadas} lecturas fiables conservadas")
     log(f"Registro: {nuevas} fotos nuevas, {completados} completados, {len(reg)} en total")
     log("Cobertura:", json.dumps(st, ensure_ascii=False))
     for e in ERRORS[:10]:
