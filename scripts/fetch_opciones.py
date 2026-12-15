@@ -278,6 +278,10 @@ def main():
             break
         try:
             cache[s] = leer(s, yf); ok += 1; i += 1
+            c = cache[s]   # registro legible por valor (sirve para contrastar con otras fuentes)
+            log(f"  {s}: {'fiable' if c.get('fiable') else 'no fiable'} · resultados {c.get('fecha_res')} ({c.get('momento')}) · vence {c.get('venc')} · "
+                f"precio {c.get('precio')} · strike {c.get('strike')} · call {(c.get('call') or {}).get('mid')} + put {(c.get('put') or {}).get('mid')} "
+                f"= {c.get('straddle')} → ±{c.get('mov')} % · {c.get('f')}{'' if c.get('fiable') else ' · ' + '; '.join(c.get('motivos') or [])}")
             time.sleep(PAUSA)
         except Exception as e:  # noqa: BLE001
             if ("RateLimit" in type(e).__name__ or "Too Many Requests" in str(e)) and esperas < 6:
