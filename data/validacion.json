@@ -1,24 +1,21 @@
 {
- "generado": "2026-12-12T04:04:43+00:00",
+ "generado": "2026-12-15T01:33:15+00:00",
  "ficheros": {
   "macro.json": {
    "estado": "ok",
    "detalle": "29/29 series al día"
   },
   "universe.json": {
-   "estado": "no válido",
-   "motivo": "universe.json: 3347 filas frente a 4309 publicadas (< 95 %)",
-   "recuperado": "última versión publicada"
+   "estado": "ok",
+   "detalle": "4303 valores · 4285/4295 precios al día"
   },
   "sectors.json": {
    "estado": "ok",
-   "detalle": "11 sectores",
-   "recuperado": "última versión publicada"
+   "detalle": "11 sectores"
   },
   "score.json": {
-   "estado": "no válido",
-   "motivo": "score.json: 3347 filas frente a 4309 publicadas (< 95 %)",
-   "recuperado": "última versión publicada"
+   "estado": "ok",
+   "detalle": "4303 valores puntuados"
   },
   "score_hist.json": {
    "estado": "ok",
@@ -26,32 +23,32 @@
   },
   "score_diario.json": {
    "estado": "ok",
-   "detalle": "21 fotos diarias"
+   "detalle": "22 fotos diarias"
   },
   "amplitud.json": {
    "estado": "ok",
-   "detalle": "EE. UU.: 35.5 % > SMA50, Europa: 53.8 % > SMA50"
+   "detalle": "EE. UU.: 31.4 % > SMA50, Europa: 49.9 % > SMA50"
   },
   "insiders.json": {
    "estado": "ok",
-   "detalle": "14045 operaciones · 76 días · pendientes 8"
+   "detalle": "14045 operaciones · 76 días · pendientes 9"
   },
   "risk.json": {
    "estado": "ok",
-   "detalle": "11 bolsas · 0 validadas · S&P 500 20.9 % · Nasdaq 100 28.5 % · Euro Stoxx 50 33.1 % · DAX 32.2 %"
+   "detalle": "11 bolsas · 0 validadas · S&P 500 20.8 % · Nasdaq 100 27.9 % · Euro Stoxx 50 32.9 % · DAX 31.4 %"
   },
   "geo.json": {
    "estado": "ok",
-   "detalle": "GPR 119.0 (p78) · 44 países · 2 pistas · 3239 valores"
+   "detalle": "GPR 119.0 (p78) · 44 países · 2 pistas · 4014 valores"
   },
   "stress.json": {
-   "estado": "no válido",
-   "motivo": "stress.json: ha perdido muchos valores",
-   "recuperado": "última versión publicada"
+   "estado": "ok",
+   "detalle": "12 escenarios · 11 bolsas · 4085 valores · 11 divisas"
   },
   "prob.json": {
-   "estado": "ok",
-   "detalle": "11 mercados · 0 validados · 3222 valores"
+   "estado": "no válido",
+   "motivo": "prob.json: ha perdido muchos valores",
+   "recuperado": "última versión publicada"
   },
   "top10.json": {
    "estado": "ok",
@@ -59,15 +56,15 @@
   },
   "radar.json": {
    "estado": "ok",
-   "detalle": "14 temas · 13 con fase · Robótica: Reposo, IA generativa y semiconductores: Reposo, Centros de datos y energía para la IA: Reposo, Computación cuántica: Incipiente…"
+   "detalle": "14 temas · 14 con fase · Robótica: Reposo, IA generativa y semiconductores: Reposo, Centros de datos y energía para la IA: Reposo, Nuclear y uranio: Reposo…"
   },
   "red.json": {
    "estado": "ok",
-   "detalle": "7 enlaces · 530 10-K leídos · pendientes 0"
+   "detalle": "9 enlaces · 674 10-K leídos · pendientes 0"
   },
   "fuentes.json": {
    "estado": "ok",
-   "detalle": "32 de 33 fuentes responden · vídeo general: sí"
+   "detalle": "33 de 33 fuentes responden · vídeo general: sí"
   },
   "estrategia.json": {
    "estado": "ok",
@@ -75,14 +72,15 @@
   },
   "esef.json": {
    "estado": "ok",
-   "detalle": "527 valores europeos con cuentas ESEF · pendientes 12"
+   "detalle": "528 valores europeos con cuentas ESEF · pendientes 0"
   },
   "mercado.json": {
    "estado": "ok",
-   "detalle": "4312 de 4312 valores con dato · consenso 3928 · objetivo usable 3739 · 4312 ficheros"
+   "detalle": "4307 de 4307 valores con dato · consenso 3831 · objetivo usable 3638 · 4307 ficheros"
   },
   "opciones.json": {
-   "estado": "ausente"
+   "estado": "ok",
+   "detalle": "16 fiables de 66 leídos (66 con resultados en 30 días) · 16 ficheros"
   },
   "smart.json": {
    "estado": "ok",
@@ -90,19 +88,19 @@
   },
   "lab.json": {
    "estado": "ok",
-   "detalle": "veredicto «ordenación» · 108 meses"
+   "detalle": "veredicto «ordenación» · 107 meses"
   },
   "fund_cache.json": {
    "estado": "ok",
-   "detalle": "4413 entradas"
+   "detalle": "4427 entradas"
   },
   "news_cache.json": {
    "estado": "ok",
-   "detalle": "4389 entradas"
+   "detalle": "4401 entradas"
   },
   "sec_cache.json": {
    "estado": "ok",
-   "detalle": "2982 entradas"
+   "detalle": "2983 entradas"
   },
   "smart_cache.json": {
    "estado": "ok",
@@ -114,10 +112,7 @@
   }
  },
  "recuperados": [
-  "score.json",
-  "sectors.json",
-  "stress.json",
-  "universe.json"
+  "prob.json"
  ],
  "sin_recuperar": []
 }
