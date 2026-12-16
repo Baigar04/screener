@@ -198,3 +198,14 @@ def test_ruptura_solo_si_es_reciente():
     assert m["ruptura"] and m["ruptura"]["lado"] == "alcista"
     m = M.niveles(velas(base + [114 + (i % 2) for i in range(40)], rango=0.002))
     assert m["ruptura"] is None
+
+
+def test_retroceso_con_vela_rota_de_la_fuente():
+    # 21 (16-dic): en 14 valores Yahoo dio la última vela con el máximo por debajo del cierre (o vacío) y el retroceso salía
+    # negativo (−3 %); la validación quitó la lectura. El cierre también cuenta como extremo.
+    c = list(np.linspace(150, 100, 40)) + list(np.linspace(100, 200, 120))
+    df = velas(c, rango=0.001)
+    df.iloc[-1, df.columns.get_loc("High")] = float("nan")
+    df.iloc[-1, df.columns.get_loc("Close")] = 206.0
+    r = M.retroceso(df, 1.5)
+    assert r and r["pct"] >= 0 and r["zona"] == "sin retroceso"

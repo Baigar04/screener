@@ -174,7 +174,10 @@ def zigzag(h, l, th):
 
 def retroceso(df, atr_pct):
     """Parte devuelta del último tramo (cap. 4, p. 112). Filtro del tramo: 4 veces la volatilidad diaria, entre 5 % y 20 %."""
-    h, l, c = df["High"].iloc[-504:], df["Low"].iloc[-504:], df["Close"].iloc[-504:]
+    c = df["Close"].iloc[-504:]
+    # una vela con el máximo por debajo del cierre (o sin máximo) es un error de la fuente: el cierre también cuenta como extremo
+    h = pd.concat([df["High"].iloc[-504:], c], axis=1).max(axis=1)
+    l = pd.concat([df["Low"].iloc[-504:], c], axis=1).min(axis=1)
     th = min(0.20, max(0.05, 4 * (atr_pct or 2) / 100))
     pv = zigzag(h, l, th)
     if len(pv) < 3:
@@ -189,7 +192,7 @@ def retroceso(df, atr_pct):
     leg = fin[1] - ini[1]
     if not leg:
         return None
-    r = (fin[1] - P) / leg * 100
+    r = max(0.0, (fin[1] - P) / leg * 100)
     zona = ("sin retroceso" if r < 5 else "menos de un tercio" if r < 33 else "33-50 %" if r <= 50 else
             "50-66 %" if r <= 66 else "más de dos tercios" if r <= 100 else "tramo anulado")
     f = lambda x: df.index[len(df) - len(c) + x[0]].strftime("%Y-%m-%d")  # noqa: E731
