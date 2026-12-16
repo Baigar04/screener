@@ -1,5 +1,5 @@
 {
- "generado": "2026-12-16T02:30:19+00:00",
+ "generado": "2026-12-16T04:07:14+00:00",
  "ficheros": {
   "macro.json": {
    "estado": "ok",
@@ -7,7 +7,7 @@
   },
   "universe.json": {
    "estado": "ok",
-   "detalle": "4308 valores · 4290/4300 precios al día · Murphy 4215/4308 lecturas cuadran con sus velas (sin lectura: MDF.MC, OHLA.MC, SLN)"
+   "detalle": "4306 valores · 4288/4298 precios al día · Murphy 4217/4306 lecturas cuadran con sus velas"
   },
   "sectors.json": {
    "estado": "ok",
@@ -15,7 +15,7 @@
   },
   "score.json": {
    "estado": "ok",
-   "detalle": "4308 valores puntuados"
+   "detalle": "4306 valores puntuados"
   },
   "score_hist.json": {
    "estado": "ok",
@@ -27,7 +27,7 @@
   },
   "amplitud.json": {
    "estado": "ok",
-   "detalle": "EE. UU.: 30.8 % > SMA50, Europa: 51.1 % > SMA50"
+   "detalle": "EE. UU.: 30.8 % > SMA50, Europa: 50.9 % > SMA50"
   },
   "insiders.json": {
    "estado": "ok",
@@ -59,7 +59,7 @@
   },
   "red.json": {
    "estado": "ok",
-   "detalle": "9 enlaces · 675 10-K leídos · pendientes 0"
+   "detalle": "9 enlaces · 673 10-K leídos · pendientes 0"
   },
   "fuentes.json": {
    "estado": "ok",
@@ -75,7 +75,7 @@
   },
   "mercado.json": {
    "estado": "ok",
-   "detalle": "4307 de 4307 valores con dato · consenso 3831 · objetivo usable 3638 · 4307 ficheros"
+   "detalle": "4303 de 4303 valores con dato · consenso 3830 · objetivo usable 3632 · 4303 ficheros"
   },
   "opciones.json": {
    "estado": "ok",
@@ -95,7 +95,7 @@
   },
   "news_cache.json": {
    "estado": "ok",
-   "detalle": "4409 entradas"
+   "detalle": "4410 entradas"
   },
   "sec_cache.json": {
    "estado": "ok",
