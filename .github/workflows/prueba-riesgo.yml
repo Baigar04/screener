@@ -154,6 +154,14 @@ jobs:
               m = M.lectura(velas.desplit(df))
               print('MZ', s, 'univ', F[s].get('precio'), F[s].get('fecha_precio'), 'velas', v['t'][-1], v['c'][-1], 'murphy', m and m['precio'], m and m['fecha'], V.murphy_errores(m, F[s], {k: v[k] for k in ('t', 'h', 'l', 'c')}) if m else None, 'publicada' if t.get('murphy') else 'sin lectura')
           "
+      - name: Datos publicados de un valor (para maquetas)
+        if: contains(inputs.pasos, 'valor')
+        continue-on-error: true
+        run: |
+          mkdir -p vz/p vz/t vz/m vz/o
+          for s in TER; do for d in p t m o; do curl -fsSL "https://baigar04.github.io/screener/data/$d/$s.json" -o "vz/$d/$s.json" || true; done; done
+          curl -fsSL "https://baigar04.github.io/screener/data/universe.json" | python -c "import json,sys; d=json.load(sys.stdin); print(json.dumps([r for r in d['filas'] if r['sym']=='TER']))" > vz/fila.json || true
+          echo "VALORB64:$(tar -C vz -czf - . | base64 -w0)"
       - name: Copia legible en el registro (gzip + base64)
         run: |
           [ -f data/prob.json ] && echo "PROBB64:$(gzip -9c data/prob.json | base64 -w0)" || true
