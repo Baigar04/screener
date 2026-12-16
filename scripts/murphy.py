@@ -16,7 +16,11 @@ PLANA = 1.0       # media «plana»: menos de ±1 % en 20 sesiones (mercado late
 RR_MIN = 3.0      # recompensa/riesgo mínimo (cap. 16, p. 419)
 
 
-def _f(x, nd=2):
+_ND = [3]   # decimales de los precios: 3 (5 en valores de menos de 1): con 2, un nivel y el precio de un valor de céntimos salían iguales
+
+
+def _f(x, nd=None):
+    nd = _ND[0] if nd is None else nd
     try:
         x = float(x)
     except (TypeError, ValueError):
@@ -265,6 +269,7 @@ def lectura(df, idx=None, sector=None, cadj=None):
     tr = pd.concat([h - l, (h - c.shift()).abs(), (l - c.shift()).abs()], axis=1).max(axis=1)
     atr = float(tr.rolling(14).mean().iloc[-1])
     P = float(c.iloc[-1])
+    _ND[0] = 3 if P >= 1 else 5
     t = tendencias(c)
     niv = niveles(df)
     out = {"v": 1, "fecha": df.index[-1].strftime("%Y-%m-%d"), "precio": _f(P), "atr": _f(atr), **t, **niv,

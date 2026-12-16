@@ -1033,17 +1033,18 @@ def murphy_f21(pg, base):
             const b8 = [...document.querySelectorAll('#view .dc .dc-b')].find(b => /Señales de mercado/.test(b.querySelector('h2')?.textContent || ''));
             const det = b8 ? b8.querySelector('details') : null; if (det) det.open = true;
             const t = await fetch('data/t/' + sym.replace('/', '_') + '.json').then(r => r.ok ? r.json() : null).catch(() => null);
-            return { txt: b8 ? b8.querySelector('.lec')?.textContent || '' : '', tab: det ? det.textContent : '', m: t ? t.murphy || null : null };
+            const f2 = (v) => v == null ? null : Number(v).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            const m = t ? t.murphy || null : null;
+            return { txt: b8 ? b8.querySelector('.lec')?.textContent || '' : '', tab: det ? det.textContent : '', m, fs: m && m.soporte ? f2(m.soporte.p) : null, fr: m && m.resistencia ? f2(m.resistencia.p) : null };
         }""", sym)
         m = d["m"]
         if not m:
             check(f"21 {sym}: sin lectura de Murphy en los datos y sin frase", "Según Murphy" not in d["txt"], d["txt"][:120]); continue
-        es = lambda x: f"{x:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".") if x is not None else "—"  # noqa: E731
         S, R = m.get("soporte"), m.get("resistencia")
         print(f"     MURPHY {sym}: diaria {m.get('diaria')} · semanal {m.get('semanal')} · soporte {S and S['p']} ({S and S['fecha']}) · resistencia {R and R['p']} ({R and R['fecha']}) · retroceso {(m.get('retro') or {}).get('pct')} % · RSI {(m.get('rsi') or {}).get('v')} · plan {(m.get('plan') or {}).get('rr')}", flush=True)
         check(f"21 {sym}: frase de Murphy con tendencia y «sin ventaja demostrada»", "Según Murphy" in d["txt"] and "Sin ventaja demostrada" in d["txt"], d["txt"][:160])
-        ok = all(es(x["p"]) in d["tab"] for x in (S, R) if x) and all(es(x["p"]) in d["txt"] for x in (S, R) if x)
-        check(f"21 {sym}: niveles de la frase y de la tabla = datos", ok, f"{S and es(S['p'])} / {R and es(R['p'])}")
+        ok = all(x in d["tab"] and x in d["txt"] for x in (d["fs"], d["fr"]) if x)   # con el mismo formato que la web (sin redondeos de Python)
+        check(f"21 {sym}: niveles de la frase y de la tabla = datos", ok, f"{d['fs']} / {d['fr']}")
         check(f"21 {sym}: lista de Murphy y plan recompensa/riesgo", "cap. 19, p. 476" in d["tab"] and ("a 1" in d["tab"] or not m.get("plan")), d["tab"][:120])
 
 

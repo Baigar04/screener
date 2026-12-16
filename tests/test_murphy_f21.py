@@ -25,7 +25,7 @@ def test_pivotes_y_niveles_mas_cercanos():
     m = M.niveles(velas(c))
     assert 88 < m["soporte"]["p"] < 100 and m["soporte"]["origen"].startswith("mínimo")
     assert 100 < m["resistencia"]["p"] < 112 and m["resistencia"]["origen"].startswith("máximo")
-    assert m["resistencia"]["rompe"] == round(m["resistencia"]["p"] * 1.03, 2)        # regla del 3 % (pp. 97-98)
+    assert abs(m["resistencia"]["rompe"] - m["resistencia"]["p"] * 1.03) < 0.002        # regla del 3 % (pp. 97-98)
     # el nivel es la vela real de su fecha (intradía) y lleva el cierre de ese día
     df = velas(c)
     d = m["resistencia"]["fecha"]
@@ -209,3 +209,10 @@ def test_retroceso_con_vela_rota_de_la_fuente():
     df.iloc[-1, df.columns.get_loc("Close")] = 206.0
     r = M.retroceso(df, 1.5)
     assert r and r["pct"] >= 0 and r["zona"] == "sin retroceso"
+
+
+def test_valor_de_centimos_nivel_distinto_del_precio():
+    # 21 (16-dic): MDF.MC (0,194) tenía soporte 0,193 y con 2 decimales ambos salían 0,19; la validación quitó la lectura
+    c = list(onda(300, base=0.20, amp=0.01)) + [0.195, 0.1945, 0.194]
+    m = M.lectura(velas(c, rango=0.005))
+    assert m["soporte"]["p"] < m["precio"] < m["resistencia"]["p"]
