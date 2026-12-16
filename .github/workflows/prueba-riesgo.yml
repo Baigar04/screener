@@ -144,11 +144,11 @@ jobs:
         run: |
           mkdir -p mz/t mz/p
           curl -fsSL "https://baigar04.github.io/screener/data/universe.json" -o mz/universe.json
-          for s in 2882.TW 3231.TW BL BSBR CG; do curl -fsSL "https://baigar04.github.io/screener/data/t/$s.json" -o "mz/t/$s.json" || true; curl -fsSL "https://baigar04.github.io/screener/data/p/$s.json" -o "mz/p/$s.json" || true; done
+          for s in MDF.MC OHLA.MC SLN; do curl -fsSL "https://baigar04.github.io/screener/data/t/$s.json" -o "mz/t/$s.json" || true; curl -fsSL "https://baigar04.github.io/screener/data/p/$s.json" -o "mz/p/$s.json" || true; done
           cd scripts && VALIDATE_DATA_DIR=../mz python -c "
           import json, os, validate as V, murphy as M, velas, pandas as pd
           F = {r['sym']: r for r in json.load(open('../mz/universe.json'))['filas']}
-          for s in ['2882.TW', '3231.TW', 'BL', 'BSBR', 'CG']:
+          for s in ['MDF.MC', 'OHLA.MC', 'SLN']:
               v = json.load(open(f'../mz/p/{s}.json')); t = json.load(open(f'../mz/t/{s}.json'))
               df = pd.DataFrame({'Open': v['o'], 'High': v['h'], 'Low': v['l'], 'Close': v['c'], 'Volume': v['v']}, index=pd.to_datetime(v['t']), dtype=float)
               m = M.lectura(velas.desplit(df))
