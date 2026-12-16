@@ -138,6 +138,22 @@ jobs:
           for s in AAPL MSFT NVDA KO JNJ SAN.MC ITX.MC IBE.MC RHM.DE LDO.MI BA.L SAP.DE 7203.T 005930.KS TSLA PLTR AMZN IDR.MC ASML.AS SHEL.L AVGO JPM XOM; do curl -fsSL "https://baigar04.github.io/screener/data/t/$s.json" -o "m/data/t/$s.json" || true; curl -fsSL "https://baigar04.github.io/screener/data/p/$s.json" -o "m/data/p/$s.json" || true; done
           for s in IDX_SP500 IDX_STOXX50; do curl -fsSL "https://baigar04.github.io/screener/data/p/$s.json" -o "m/data/p/$s.json" || true; done
           echo "MUESTRAB64:$(tar -C m -czf - data | base64 -w0)"
+      - name: Lecturas de Murphy que no cuadran (fase 21, con los datos publicados)
+        if: contains(inputs.pasos, 'murphy')
+        continue-on-error: true
+        run: |
+          mkdir -p mz/t mz/p
+          curl -fsSL "https://baigar04.github.io/screener/data/universe.json" -o mz/universe.json
+          for s in 2882.TW 3231.TW BL BSBR CG; do curl -fsSL "https://baigar04.github.io/screener/data/t/$s.json" -o "mz/t/$s.json" || true; curl -fsSL "https://baigar04.github.io/screener/data/p/$s.json" -o "mz/p/$s.json" || true; done
+          cd scripts && VALIDATE_DATA_DIR=../mz python -c "
+          import json, os, validate as V, murphy as M, velas, pandas as pd
+          F = {r['sym']: r for r in json.load(open('../mz/universe.json'))['filas']}
+          for s in ['2882.TW', '3231.TW', 'BL', 'BSBR', 'CG']:
+              v = json.load(open(f'../mz/p/{s}.json')); t = json.load(open(f'../mz/t/{s}.json'))
+              df = pd.DataFrame({'Open': v['o'], 'High': v['h'], 'Low': v['l'], 'Close': v['c'], 'Volume': v['v']}, index=pd.to_datetime(v['t']), dtype=float)
+              m = M.lectura(velas.desplit(df))
+              print('MZ', s, 'univ', F[s].get('precio'), F[s].get('fecha_precio'), 'velas', v['t'][-1], v['c'][-1], 'murphy', m and m['precio'], m and m['fecha'], V.murphy_errores(m, F[s], {k: v[k] for k in ('t', 'h', 'l', 'c')}) if m else None, 'publicada' if t.get('murphy') else 'sin lectura')
+          "
       - name: Copia legible en el registro (gzip + base64)
         run: |
           [ -f data/prob.json ] && echo "PROBB64:$(gzip -9c data/prob.json | base64 -w0)" || true
