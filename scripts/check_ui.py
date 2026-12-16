@@ -10,6 +10,7 @@ Comprueba en Chrome sin pantalla:
 Imprime OK/FALLA por comprobación y termina con error si alguna falla.
 """
 import functools
+import json
 import http.server
 import os
 import shutil
@@ -1046,6 +1047,49 @@ def murphy_f21(pg, base):
         check(f"21 {sym}: lista de Murphy y plan recompensa/riesgo", "cap. 19, p. 476" in d["tab"] and ("a 1" in d["tab"] or not m.get("plan")), d["tab"][:120])
 
 
+def conclusion_f22(pg, base):
+    """Fase 22: el bloque 1 da tres horizontes y sus señales; en TODO el universo ninguna frase contradice su dato
+    (la comprobación vuelve a calcular cada lectura por su cuenta)."""
+    pg.goto(base + "#/empresa/AVGO")
+    try:
+        pg.wait_for_selector("#view .dc #fhz", timeout=60000)
+    except Exception:  # noqa: BLE001
+        check("22 AVGO: conclusión por horizonte en el bloque 1", False, "no carga"); return
+    pg.wait_for_timeout(5000)
+    t = pg.evaluate("document.getElementById('fhz')?.innerText || ''")
+    filas = pg.locator("#fhz [data-hz]").count()
+    print(f"     HORIZONTES AVGO: {t[:600]!r}", flush=True)
+    check("22 AVGO: tres horizontes con su lectura", filas == 3 and "12 meses" in t and "Largo plazo" in t, t[:160])
+    r = pg.evaluate("""async () => {
+        const C = window.SCRConclusion, U = SCRUni(), enc = (s) => encodeURIComponent(s.replace('/', '_'));
+        await window.SCRSmart?.ensureIns?.();
+        const j = (u) => fetch(u).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+        const out = { n: 0, bad: [], lect: {}, err: [] };
+        for (let i = 0; i < U.length; i += 40) {
+            await Promise.all(U.slice(i, i + 40).map(async (r) => {
+                try {
+                    const [d, m, o] = await Promise.all([j('data/t/' + enc(r.sym) + '.json'), j('data/m/' + enc(r.sym) + '.json'), j('data/o/' + enc(r.sym) + '.json')]);
+                    const I = C.entradasHz(r, d || {}, m, o);
+                    if (o && o.fiable) {
+                        const p = await window.SCRChart.loadPrices(r.sym).catch(() => null);
+                        const R = p ? C.reacciones(p) : [];
+                        I.ev.nReac = R.length; I.ev.habitual = R.length ? C.mediana(R.map((x) => Math.abs(x.v))) : null;
+                    }
+                    const F = C.hechosHz(I), Z = C.conclusionHz(F), b = C.contradiccionesHz(F, Z);
+                    out.n++;
+                    Z.hz.forEach((h) => { const k = h.id + ' · ' + h.l; out.lect[k] = (out.lect[k] || 0) + 1; });
+                    if (b.length) out.bad.push(r.sym + ': ' + b.join('; '));
+                } catch (e) { out.err.push(r.sym + ': ' + String(e).slice(0, 80)); }
+            }));
+        }
+        return out;
+    }""")
+    print(f"     CONCLUSIÓN 22 · {r['n']} valores · lecturas {json.dumps(dict(sorted(r['lect'].items())), ensure_ascii=False)} · errores {len(r['err'])} {r['err'][:3]}", flush=True)
+    check(f"22: en todo el universo ninguna frase contradice su dato ({r['n']} valores)", not r["bad"] and r["n"] >= 0.95 * pg.evaluate("SCRUni().length"),
+          "; ".join(r["bad"][:3]) or f"{r['n']} valores")
+    check("22: la conclusión se calcula en todos los valores sin error", len(r["err"]) <= 0.005 * max(r["n"], 1), "; ".join(r["err"][:3]))
+
+
 def europa_f13(pg, base):
     """Fase 13: un valor europeo con cuentas ESEF muestra la tabla y su historia de múltiplos anual."""
     pg.goto(base + "#/hoy")
@@ -1169,7 +1213,7 @@ def main():
         errs = []
         where = ["inicio"]
         pg.on("pageerror", lambda e: errs.append(f"{where[0]}: {e}"))
-        for fn in (fichas, navegacion, movil, fase2, tanda2, fase5, fase6, fase7, fase9, diseno1, diseno3, ranking, grafico, riesgo, geopolitica, escenarios, r1, r2, r3, r4, radar, contagio, ra4, fuentes, interfaz_f4, interfaz_f5, riesgo_f6, anchos, cartera_n, multiplos_f9, robustez_f10, area_vieja, europa_f13, informe_15a, stress_f16, mercado_f17, opciones_f18, lectura_f19, valoracion_f20, murphy_f21):
+        for fn in (fichas, navegacion, movil, fase2, tanda2, fase5, fase6, fase7, fase9, diseno1, diseno3, ranking, grafico, riesgo, geopolitica, escenarios, r1, r2, r3, r4, radar, contagio, ra4, fuentes, interfaz_f4, interfaz_f5, riesgo_f6, anchos, cartera_n, multiplos_f9, robustez_f10, area_vieja, europa_f13, informe_15a, stress_f16, mercado_f17, opciones_f18, lectura_f19, valoracion_f20, murphy_f21, conclusion_f22):
             try:
                 fn(pg, base)
             except Exception as e:  # noqa: BLE001

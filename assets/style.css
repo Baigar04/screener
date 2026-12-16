@@ -1569,3 +1569,10 @@ body.wsp-off .wsp>.wsp-tg{display:block;width:100%;padding:12px 0;margin:0}
 .lec-det-b{padding-top:6px}
 @media print{.lec-det>summary{display:none}.lec{font-size:12px}}
 .hint.warn{color:var(--warn)}
+
+/* 22 · conclusión por horizonte */
+.hz-l{display:grid;gap:0;margin:8px 0 4px;border-top:1px solid var(--line)}
+.hz-r{display:grid;grid-template-columns:130px 130px 1fr;gap:10px;align-items:baseline;padding:7px 0;border-bottom:1px solid var(--line);font-size:13px}
+.hz-t{font-weight:600}
+@media (max-width:700px){.hz-r{grid-template-columns:1fr;gap:3px}}
+@media print{.hz-r{font-size:11px;padding:4px 0}}

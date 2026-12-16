@@ -54,8 +54,8 @@ function nextLabel(q) {
   const t = +m[3] === 4 ? 1 : +m[3] + 1, y = +m[3] === 4 ? +m[2] + 1 : +m[2];
   return `T${t} ${m[1] === "FY" ? "FY" : ""}${y}`;
 }
-function ctx(sym) {
-  const r = row(sym), d = detail(sym); if (!r) return null;
+function ctx(sym) { const r = row(sym); return r ? ctxDe(r, detail(sym)) : null; }
+function ctxDe(r, d) {
   const sec = d?.sec, q = (sec?.q || []).filter((x) => x[Q.v] != null || x[Q.bn] != null), fy = sec?.fy || [];
   return { r, d, sec, q, fy, us: !!(sec && q.length), cur: r.moneda_fin || r.moneda || "" };
 }
@@ -728,9 +728,9 @@ function informeFrase(c, X) {
 function hzCard(title, pill, big, sub, body, foot) {
   return `<div class="inf-hz"><div class="inf-hz-h">${title}<span>${pill}</span></div><div class="inf-hz-big num">${big}</div><div class="inf-hz-s">${sub}</div>${body || ""}${foot ? H.ui.exp(foot, "Por qué esta cifra y su fiabilidad") : ""}</div>`;
 }
-function secInforme(c, modo = "evidencia") {
-  const { r } = c, k = K(), RS = window.SCRStress, RP = window.SCRProb, RR = window.SCRRisk, RG = window.SCRGeo;
-  RS?.ensure?.(); RP?.ensure?.(); RR?.ensure?.(); RG?.ensure?.();
+/* bases del Informe (su bolsa a 3 meses, stress tests, balance y etiqueta): las usan el Informe y la comprobación de la fase 22 */
+function baseInforme(c) {
+  const { r } = c, RS = window.SCRStress, RP = window.SCRProb, RR = window.SCRRisk;
   const V = RS?.data?.()?.valores?.[r.sym], mk = V?.m || RP?.of?.(r.sym)?.mk;
   const T0 = mk && RR?.data?.()?.mercados?.[mk];
   const h3 = T0?.h3 ? { ...T0.h3.actual, nombre: T0.nombre, alerta: T0.h3.umbrales?.alerta ?? 30, examen: T0.h3.precision?.examen } : null;   /* sin plazo de 3 meses: «sin datos» (no se mezcla con el de 12) */
@@ -738,7 +738,12 @@ function secInforme(c, modo = "evidencia") {
   const nRompe = rows ? rows.filter((x) => x.ver === "Rompe").length : 0;
   const B = balanceStress(c);
   const X = { corto: h3, bal: B.ver, nRompe };
-  const VD = informeVeredicto(c, X);
+  return { V, h3, rows, nRompe, B, X, VD: informeVeredicto(c, X) };
+}
+function secInforme(c, modo = "evidencia") {
+  const { r } = c, k = K(), RS = window.SCRStress, RP = window.SCRProb, RR = window.SCRRisk, RG = window.SCRGeo;
+  RS?.ensure?.(); RP?.ensure?.(); RR?.ensure?.(); RG?.ensure?.();
+  const { V, h3, rows, B, X, VD } = baseInforme(c);
   /* horizontes */
   const corto = h3 ? hzCard("Corto · 3 meses", H.ui.pill(h3.validado ? h3.regimen : null, h3.validado).replace("Sin ventaja", "Sin ventaja demostrada"),
       `${nf(h3.p, 0)} %`, `probabilidad de que ${esc(h3.nombre)} caiga más de un 10 % (media histórica ${nf(h3.base, 0)} %)`,
@@ -984,6 +989,130 @@ function lecDescomp(R, cur) {
   return `La diferencia de ${LB(`${sgn(R.D, 2)} ${cur}`)} entre el objetivo y nuestro valor a 12 meses se reparte así: ${p[0]}; ${p[1]}; y ${p[2]}.`;
 }
 window.SCRLectura = { lecTecnico, lecMurphy, tabMurphy, lecLista, lecValor, lecRiesgo, lecEvento, lecMercado, descomp, lecDescomp };
+/* ---------- 22 · Conclusión por horizonte y señales (reglas en claude/conclusion-f22-reglas.md) ----------
+   hechosHz junta los datos ya calculados (17, 18, 20, 21, directivos, smart money, etiqueta); conclusionHz los convierte en
+   frases y lecturas; contradiccionesHz vuelve a calcular cada lectura por su cuenta y comprueba que ninguna frase contradice
+   su dato. La comprobación de pantalla la pasa por todo el universo. */
+function hechosHz({ r, E, mur, B, m, ev, ins, insOk = true, insErr = false, sm, VD, cur }) {
+  const P = r?.precio || null, b = E && !E.na ? E.S[1] : null;
+  const n12 = b?.px > 0 && E.k != null && P ? b.px * (1 + E.k / 100) : null;
+  const o = m?.obj || {}, vivo = m && m.f && Math.round((Date.now() - new Date(m.f + "T00:00:00Z")) / 864e5) <= MK_CADUCA;
+  const obj = vivo && o.media != null && o.usable && m.precio_ref ? { media: o.media, up: (o.media / m.precio_ref - 1) * 100 } : null;
+  const dias = ev?.fecha ? daysTo(ev.fecha) : null;
+  const mov = ev?.opc?.fiable ? ev.opc.mov : null, hab = ev?.nReac >= 4 && ev?.habitual ? ev.habitual : null;
+  return {
+    sym: r?.sym, P, cur: cur || "",
+    nos12: n12 ? { px: n12, up: (n12 / P - 1) * 100 } : null, obj,
+    semanal: mur?.semanal || null, diaria: mur?.diaria || null,
+    sop: mur?.soporte?.p ?? null, res: mur?.resistencia?.p ?? null, rompe: mur?.resistencia?.rompe ?? null,
+    ev: { fecha: ev?.fecha || null, dias, momento: ev?.momento || null, mov, hab, nReac: ev?.nReac || 0, k: mov != null && hab ? mov / hab : null },
+    largo: E && !E.na ? { g: E.gi?.g ?? null, h: E.cg ?? null, above: !!E.gi?.above, below: !!E.gi?.below } : null, bal: B?.ver || null,
+    us: !!r && !String(r.sym || "").includes("."),
+    insOk: !!insOk, insErr: !!insErr,
+    ins: ins ? { nc: ins.n_compras || 0, nv: ins.n_ventas || 0, c: ins.compras || 0, v: ins.ventas || 0, vp: ins.ventas_plan || 0, quien: ins.compradores || 0, racimo: !!ins.racimo } : null,
+    sm: sm ? { p: sm.p ?? null, n: sm.n ?? 0, cong: sm.cong ?? 0 } : null,
+    vd: VD ? { label: VD.label, score: VD.score, why: VD.why || [] } : null,
+  };
+}
+const HZCLS = { "a favor": "pos", "en contra": "neg", mixta: "warn", alto: "neg", normal: "", bajo: "pos" };
+const usdHz = (v) => (v >= 1e6 ? `${nf(v / 1e6, 1)} M $` : v >= 1e3 ? `${nf(v / 1e3, 0)} mil $` : `${nf(v, 0)} $`);
+function conclusionHz(F) {
+  const out = [], u = F.cur ? " " + F.cur : "";
+  /* hasta resultados: riesgo del evento, no dirección */
+  const e = F.ev, cerca = e.fecha && e.dias != null && e.dias >= 0 && e.dias <= 30;
+  let rl = "sin evento", rf;
+  const niv = F.sop != null || F.res != null ? ` En precio, ${F.sop != null && F.res != null ? `entre el soporte ${LB(nf(F.sop, 2))} y la resistencia ${LB(nf(F.res, 2))}` : F.res != null ? `sin soporte en 12 meses y con la resistencia en ${LB(nf(F.res, 2))}` : `sin resistencia en 12 meses y con el soporte en ${LB(nf(F.sop, 2))}`}${F.rompe != null ? `; la ruptura al alza vale con un cierre sobre ${nf(F.rompe, 2)}${u}` : ""}.` : "";
+  if (cerca) {
+    rl = e.mov == null ? "sin dato de opciones" : e.k != null ? (e.k >= 1.2 ? "alto" : e.k <= 0.8 ? "bajo" : "normal") : e.mov >= 8 ? "alto" : "normal";
+    rf = `Publica el ${LB(fmtDate(e.fecha))} (en ${e.dias} días)${e.mov == null ? "; sin cadena de opciones fiable" : `; las opciones pagan ${LB(`± ${nf(e.mov, 1)} %`)}${e.k != null ? `, ${nf(e.k, 2)} veces su movimiento habitual (± ${nf(e.hab, 1)} %)` : " (pocas reacciones previas para comparar)"}`}: riesgo del evento ${LB(rl, HZCLS[rl])}.${niv}`;
+  } else rf = `${e.fecha && e.dias >= 0 ? `Sin resultados en los próximos 30 días (siguientes el ${fmtDate(e.fecha)}).` : "Sin fecha de próximos resultados en la fuente."}${niv}`;
+  out.push({ id: "res", t: cerca ? "Hasta resultados" : "Próximas semanas", l: rl, f: rf, pts: [] });
+  /* 12 meses: puntos de nuestro valor, los analistas y la tendencia semanal */
+  const pts = [];
+  if (F.nos12) pts.push(["nuestro valor a 12 meses", F.nos12.up >= 15 ? 1 : F.nos12.up <= -15 ? -1 : 0, `${sgn(F.nos12.up, 0)} %`]);
+  if (F.obj) pts.push(["objetivo de los analistas", F.obj.up >= 10 ? 1 : F.obj.up <= 0 ? -1 : 0, `${sgn(F.obj.up, 0)} %`]);
+  if (F.semanal) pts.push(["tendencia semanal", F.semanal === "alcista" ? 1 : F.semanal === "bajista" ? -1 : 0, F.semanal]);
+  const t12 = pts.reduce((a, x) => a + x[1], 0), l12 = !pts.length ? "sin datos" : t12 >= 2 ? "a favor" : t12 <= -2 ? "en contra" : "mixta";
+  const f12 = !pts.length ? "Sin valoración, sin objetivo fiable de los analistas y sin tendencia semanal." :
+    `${LB(l12.charAt(0).toUpperCase() + l12.slice(1), HZCLS[l12])} (${t12 > 0 ? "+" : t12 < 0 ? "−" : ""}${Math.abs(t12)}): ${pts.map(([n, v, x]) => `${n} ${LB(x, v > 0 ? "pos" : v < 0 ? "neg" : "")}`).join(", ")}.`;
+  out.push({ id: "12m", t: "12 meses", l: l12, f: f12, pts, total: t12 });
+  /* largo plazo: lo que descuenta el precio frente a su historia, y el balance */
+  const L = F.largo;
+  let ll = "sin datos", lf = "Sin escenarios por flujo de caja para este valor.";
+  if (L && (L.g != null || L.above || L.below)) {
+    const pide = L.g != null && L.h != null ? L.g - L.h : null;
+    const contra = L.above || (pide != null && pide >= 2) || F.bal === "Rompe";
+    const favor = !contra && (L.below || (pide != null && pide <= -2)) && F.bal === "Aguanta";
+    ll = contra ? "en contra" : favor ? "a favor" : "mixta";
+    const q = L.above ? "ni creciendo un 60 % al año llegaría al precio" : L.below ? "incluso cayendo un 30 % al año valdría más que el precio" :
+      `el precio pide crecer un ${LB(`${sgn(L.g, 1)} %`)} al año 5 años${L.h != null ? ` frente al ${sgn(L.h, 1)} % de su historia` : ""}`;
+    lf = `${LB(ll.charAt(0).toUpperCase() + ll.slice(1), HZCLS[ll])}: ${q}; ${F.bal ? `balance que ${F.bal === "Aguanta" ? "aguanta" : F.bal === "Tensión" ? "entra en tensión" : "rompe"} con el beneficio −30 %` : "balance sin prueba (banco, aseguradora o sin datos)"}.`;
+  }
+  out.push({ id: "largo", t: "Largo plazo", l: ll, f: lf, pts: [] });
+  /* señales */
+  const I = F.ins, sen = [];
+  if (I && (I.nc || I.nv)) sen.push(`Directivos (90 días): ${I.nc ? `${LB(`${I.nc} ${I.nc === 1 ? "compra" : "compras"}`, "pos")} por ${usdHz(I.c)} (${I.quien} ${I.quien === 1 ? "directivo" : "directivos"}${I.racimo ? ", en racimo" : ""})` : "ninguna compra"}${I.nv ? `; ${LB(`${I.nv} ${I.nv === 1 ? "venta" : "ventas"}`, "neg")} por ${usdHz(I.v)}, el ${nf(I.v ? (100 * I.vp) / I.v : 0, 0)} % programadas (plan 10b5-1)` : "; ninguna venta"}. Las ventas programadas dicen poco; lo estudiado son compras de varios directivos, sin ventaja en nuestro examen (−1,6 % al año).`);
+  else sen.push(!F.us ? "Directivos: sin datos (los formularios 4 solo existen en EE. UU.)." : F.insErr ? "Directivos: no se pudieron cargar los datos." : !F.insOk ? "Directivos: cargando…" : "Directivos: ninguna compra ni venta en mercado abierto en 90 días.");
+  sen.push(F.sm?.p != null ? `Smart money ${LB(`percentil ${Math.round(F.sm.p)}`)}: su posición en todo el universo por superinversores que lo tienen (${F.sm.n}), sus compras y ventas del trimestre${F.sm.cong ? ` y ${F.sm.cong} operaciones del Congreso` : " y el Congreso"}. No es el porcentaje de fondos que lo tienen; los 13F llegan hasta 45 días tarde.`
+    : "Smart money: ningún superinversor lo tiene ni hay operaciones del Congreso; en la nota cuenta 50.");
+  if (F.vd) sen.push(`Etiqueta ${LB(`«${F.vd.label}»`)}: suma ${F.vd.score > 0 ? "+" : F.vd.score < 0 ? "−" : ""}${nf(Math.abs(F.vd.score), 1)}${F.vd.why.length ? ` (${F.vd.why.join(", ")})` : " (ninguna señal fuerte)"}; Favorable desde +1,5 y Desfavorable desde −1.`);
+  return { hz: out, sen };
+}
+function contradiccionesHz(F, C) {
+  /* segunda cuenta, independiente de conclusionHz: cada lectura y cada cifra contra su dato */
+  const bad = [], txt = (h) => h.replace(/<[^>]+>/g, ""), H = Object.fromEntries(C.hz.map((x) => [x.id, x]));
+  const e = F.ev;
+  if (e.fecha && e.dias >= 0 && e.dias <= 30) {
+    const want = e.mov == null ? "sin dato de opciones" : e.mov / (e.hab || NaN) >= 1.2 ? "alto" : e.mov / (e.hab || NaN) <= 0.8 ? "bajo" : !e.hab && e.mov >= 8 ? "alto" : "normal";
+    if (H.res.l !== want) bad.push(`evento: lectura «${H.res.l}» y los datos dan «${want}»`);
+    if (e.mov != null && !txt(H.res.f).includes(`± ${nf(e.mov, 1)} %`)) bad.push("evento: el movimiento de las opciones no está en la frase");
+  } else if (H.res.l !== "sin evento") bad.push("evento: lectura sin resultados en 30 días");
+  if (F.sop != null && !txt(H.res.f).includes(nf(F.sop, 2))) bad.push("evento: falta el soporte");
+  if (F.res != null && !txt(H.res.f).includes(nf(F.res, 2))) bad.push("evento: falta la resistencia");
+  let s = 0, n = 0;
+  if (F.nos12) { n++; s += F.nos12.up >= 15 ? 1 : F.nos12.up <= -15 ? -1 : 0; if (!txt(H["12m"].f).includes(`${sgn(F.nos12.up, 0)} %`)) bad.push("12 meses: falta nuestro valor"); }
+  if (F.obj) { n++; s += F.obj.up >= 10 ? 1 : F.obj.up <= 0 ? -1 : 0; if (!txt(H["12m"].f).includes(`${sgn(F.obj.up, 0)} %`)) bad.push("12 meses: falta el objetivo"); }
+  if (F.semanal) { n++; s += F.semanal === "alcista" ? 1 : F.semanal === "bajista" ? -1 : 0; }
+  const w12 = !n ? "sin datos" : s >= 2 ? "a favor" : s <= -2 ? "en contra" : "mixta";
+  if (H["12m"].l !== w12) bad.push(`12 meses: lectura «${H["12m"].l}» y los puntos dan «${w12}» (${s})`);
+  const L = F.largo;
+  if (L && (L.g != null || L.above || L.below)) {
+    const p = L.g != null && L.h != null ? L.g - L.h : null;
+    const c = L.above || F.bal === "Rompe" || (p != null && p >= 2), f = !c && F.bal === "Aguanta" && (L.below || (p != null && p <= -2));
+    const wl = c ? "en contra" : f ? "a favor" : "mixta";
+    if (H.largo.l !== wl) bad.push(`largo plazo: lectura «${H.largo.l}» y los datos dan «${wl}»`);
+    if (L.g != null && !L.above && !L.below && !txt(H.largo.f).includes(`${sgn(L.g, 1)} %`)) bad.push("largo plazo: falta el crecimiento que pide el precio");
+  } else if (H.largo.l !== "sin datos") bad.push("largo plazo: lectura sin escenarios");
+  const st = txt(C.sen.join(" "));
+  if (F.us && F.insOk && !F.ins && !st.includes("ninguna compra ni venta")) bad.push("directivos: sin operaciones y la frase dice otra cosa");
+  if (st.includes("ninguna compra ni venta") && (!F.insOk || F.ins?.nc || F.ins?.nv)) bad.push("directivos: dice «ninguna» sin datos cargados o con operaciones");
+  if (F.ins?.nv && F.ins.v > 0 && !st.includes(`el ${nf((100 * F.ins.vp) / F.ins.v, 0)} % programadas`)) bad.push("directivos: el % programado no cuadra");
+  if (F.ins?.nc && !st.includes(`${F.ins.nc} ${F.ins.nc === 1 ? "compra" : "compras"}`)) bad.push("directivos: el número de compras no cuadra");
+  if (F.sm?.p != null && !st.includes(`percentil ${Math.round(F.sm.p)}`)) bad.push("smart money: el percentil no cuadra");
+  if (F.vd) {
+    const wl = F.vd.score >= 1.5 ? "Favorable" : F.vd.score <= -1 ? "Desfavorable" : "Vigilar";
+    if (wl !== F.vd.label) bad.push(`etiqueta: «${F.vd.label}» con suma ${F.vd.score}`);
+  }
+  return bad;
+}
+function htmlHz(C) {
+  /* lectura, no tabla de datos (fase 19: las tablas van plegadas) */
+  return `<div class="hz-l">${C.hz.map((x) => `<div class="hz-r" data-hz="${x.id}"><b class="hz-t">${x.t}</b><span><span class="ui-pill ${x.l === "a favor" || x.l === "bajo" ? "ok" : x.l === "en contra" || x.l === "alto" ? "ko" : x.l === "mixta" || x.l === "normal" ? "te" : "nu"}">${esc(x.l)}</span></span><span class="hz-f">${x.f}</span></div>`).join("")}</div>
+    ${lecDet(`<ul class="inf-ul">${C.sen.map((x) => `<li>${x}</li>`).join("")}</ul><div class="hint">12 meses: +1 / −1 por nuestro valor (±15 %), el objetivo fiable de los analistas (+10 % / 0 %) y la tendencia semanal de Murphy; a favor desde +2, en contra desde −2. Largo plazo: a favor si el precio pide al menos 2 puntos menos de crecimiento que su historia y el balance aguanta; en contra si pide 2 más o el balance rompe. Hasta resultados: riesgo del evento por lo que pagan las opciones frente a su movimiento habitual (alto desde 1,2 veces). Lecturas por reglas, sin ventaja demostrada; no es asesoramiento.</div>`, "Ver directivos, smart money, de dónde sale la etiqueta y las reglas")}`;
+}
+const HZ = { F: null };
+function pintaHz() {
+  const el = document.getElementById("fhz"); if (!el || !HZ.F) return;
+  const C = conclusionHz(HZ.F); el.innerHTML = htmlHz(C); el._C = C;
+}
+/* entradas de la conclusión de un valor sin abrir su ficha (comprobación de pantalla por todo el universo) */
+function entradasHz(r, d, m, o) {
+  const c = ctxDe(r, d || {}), b = baseInforme(c), cur = esc(r.moneda === "GBp" ? "p" : r.moneda || "");
+  return { r, E: window.SCRTesis?.escenarios?.(r, d || {}), mur: d?.murphy || null, B: b.B, m: m || null,
+    ev: { fecha: o?.fiable ? o.fecha_res : r.resultados || null, opc: o?.fiable ? o : null, nReac: 0, habitual: null },
+    ins: window.SCRSmart?.ins?.()?.por_valor?.[r.sym] || null, insOk: !!window.SCRSmart?.ins?.(), sm: { p: window.SCRFactors?.(r.sym)?.smart ?? null, n: r.n_smart ?? 0, cong: r.n_cong ?? 0 }, VD: b.VD, cur };
+}
+window.SCRConclusion = { hechosHz, conclusionHz, contradiccionesHz, entradasHz, reacciones: (d) => reacciones(d), mediana: (a) => mediana(a) };
 /* Resumen del bloque 1: una cláusula corta por bloque; mercado y evento se completan al cargar (#flec-mkt, #flec-evt) */
 function lecResValor(E, cur) {
   if (!E || E.na) return "sin valoración por flujo de caja";
@@ -1099,7 +1228,19 @@ function decision(c, o) {
   const cur = esc(r.moneda === "GBp" ? "p" : r.moneda || "");
   const fd = r.fecha_precio && r.fecha_precio <= hoy ? r.fecha_precio : null;   /* nunca una fecha de datos posterior al informe */
   const neg = o.VD.label === "Desfavorable";
-  window.SCRValorE = o.E && !o.E.na ? { sym: r.sym, E: o.E } : null;   /* 20: para descomponer la diferencia cuando lleguen los datos del mercado (no usar E aquí: se declara más abajo) */
+  window.SCRValorE = o.E && !o.E.na ? { sym: r.sym, E: o.E } : null;
+  /* 22 · entradas de la conclusión por horizonte; evento y mercado se añaden al cargar (mountEvento, mountMercado) */
+  const insD = window.SCRSmart?.ins?.();
+  HZ.I = { r, E: o.E, mur: c.d?.murphy || null, B: o.B, m: null, ev: { fecha: r.resultados || null }, ins: insD?.por_valor?.[r.sym] || null, insOk: !!insD,
+    sm: { p: window.SCRFactors?.(r.sym)?.smart ?? null, n: r.n_smart ?? 0, cong: r.n_cong ?? 0 }, VD: o.VD, cur };
+  HZ.F = hechosHz(HZ.I);
+  if (!insD) {   /* sin volver a pintar toda la ficha (borraría lo que ya cargaron evento y mercado): solo la conclusión */
+    const I0 = HZ.I;
+    fetch("data/insiders.json").then((x) => (x.ok ? x.json() : null)).catch(() => null).then((d) => {
+      if (HZ.I !== I0) return;
+      I0.ins = d?.por_valor?.[r.sym] || null; I0.insOk = !!d; I0.insErr = !d; HZ.F = hechosHz(I0); pintaHz();
+    });
+  }   /* 20: para descomponer la diferencia cuando lleguen los datos del mercado (no usar E aquí: se declara más abajo) */
   /* 19 · lectura rápida: peor escenario y tamaño para las frases de los bloques 1 y 7 */
   const wR = o.rows ? o.rows.filter((x) => x.v != null).sort((a, b) => a.v - b.v)[0] : null;
   const TR = tamano(r, wR?.v ?? null, o.h3);
@@ -1127,6 +1268,7 @@ function decision(c, o) {
       <div><div class="inf-verd-t">${esc(informeFrase(c, o.X))}</div><div class="hint">${esc(r.nombre || r.sym)} · ${nf(r.precio, 2)} ${cur} · datos al cierre del ${fd ? fmtDate(fd) : "—"} · ${n("bien")} bien · ${n("ojo") + n("mal")} a vigilar · ${n("sd")} sin dato</div></div>
       <button class="icon-btn" data-infpdf="${esc(r.sym)}" title="Abre el diálogo de impresión: elige «Guardar como PDF»">Descargar PDF</button></div>
     ${blk("1", "Conclusión", `${lecP(lecResumen({ label: o.VD.label, cls: o.VD.label === "Favorable" ? "pos" : neg ? "neg" : "warn", valor: lecResValor(E, cur), w: wR, B: o.B, T: TR, tec: r.veredicto }))}
+      <div id="fhz">${htmlHz(conclusionHz(HZ.F))}</div>
       ${lecDet(`<div class="inf-2">${neg ? debil + fuerte : fuerte + debil}</div>
       <div class="inf-2"><div><div class="apu-s">Qué la cambiaría</div><ul class="inf-ul">${o.inv.map((x) => `<li>${x}</li>`).join("")}</ul></div>
         <div>${boxTamano(r, o)}<div class="hint">${o.P ? (o.P.ok ? `Probabilidad de batir a su índice en 12 meses: ${nf(o.P.p, 0)} % (validada).` : `Probabilidad de batir a su índice en 12 meses: ${nf(o.P.M.base_hoy, 0)} % (tasa base; el modelo da ${nf(o.P.p, 0)} %, sin ventaja demostrada).`) : ""}</div></div></div>`, "Ver fortalezas, riesgos, qué la cambiaría y tamaño")}`, "Qué invalidaría la tesis · tamaño por riesgo")}
@@ -1177,6 +1319,7 @@ async function mountMercado(sym) {
   let m = null;
   try { const r = await fetch(`data/m/${encodeURIComponent(sym.replace("/", "_"))}.json`, { cache: "no-cache" }); if (r.ok) m = await r.json(); } catch { m = null; }
   if (!document.body.contains(el)) return;
+  if (HZ.I && HZ.I.r.sym === sym) { HZ.I.m = m; HZ.F = hechosHz(HZ.I); pintaHz(); }
   const edad = m ? Math.round((Date.now() - new Date(m.f + "T00:00:00Z")) / 864e5) : null;
   const vivo = m && edad <= MK_CADUCA;
   /* 19 · lectura rápida del bloque 3 y su cláusula en la conclusión */
@@ -1228,6 +1371,7 @@ async function mountEvento(sym) {
   const barras = R.length ? `<div class="ev-bars" role="img" aria-label="Reacción del precio a sus últimos resultados">${R.map((x) => `<div><b class="${x.v >= 0 ? "pos" : "neg"}">${sgn(x.v, 1)}</b><i class="${x.v >= 0 ? "p" : "n"}" style="height:${Math.max(3, (Math.abs(x.v) / mx) * 64).toFixed(0)}px"></i><span>${esc(x.f.slice(2, 7))}</span></div>`).join("")}</div>` : "";
   const X = { fecha: nx, momento: next?.[4] || null, nReac: R.length, habitual: R.length ? mediana(ab) : null, opc: undefined, bat, conDato: conDato.length };
   el._lec = X;
+  if (HZ.I && HZ.I.r.sym === sym) { HZ.I.ev = X; HZ.F = hechosHz(HZ.I); pintaHz(); }
   el.innerHTML = `<div id="fevt-lec">${lecP(lecEvento(X))}</div><div class="ev-k">
       <div><div class="hint">Próximos resultados</div><b>${nx ? fmtDate(nx) : "sin fecha"}</b>${next?.[1] != null ? `<div class="hint">BPA esperado ${nf(next[1], 2)}</div>` : ""}</div>
       <div><div class="hint">Movimiento habitual (${R.length} últimos)</div><b class="num">${R.length ? nf(mediana(ab), 1) + " %" : "—"}</b>${R.length ? `<div class="hint">mediana · media ${nf(ab.reduce((a, b) => a + b, 0) / ab.length, 1)} %</div>` : ""}</div>
@@ -1250,6 +1394,7 @@ async function mountOpciones(sym, habitual, nReac = 0) {
     X.opc = o && o.fiable ? o : null;
     const le = document.getElementById("fevt-lec"); if (le) le.innerHTML = lecP(lecEvento(X));
     const re = document.getElementById("flec-evt"); if (re) re.innerHTML = lecResEvento(X);
+    if (HZ.I && HZ.I.r.sym === sym) { HZ.I.ev = X; HZ.F = hechosHz(HZ.I); pintaHz(); }
   }
   if (!o || !o.fiable) { el.innerHTML = '<div class="hint op-no">Opciones: sin cadena fiable para los próximos resultados (solo EE. UU., con resultados en 30 días y precios de compra y venta suficientes).</div>'; return; }
   const cur = esc(o.mon || ""), P = (q) => (o.probs || []).find((x) => x.nivel === q);
