@@ -1,5 +1,5 @@
 {
- "generado": "2026-12-18T02:22:39+00:00",
+ "generado": "2026-12-25T02:57:25+00:00",
  "ficheros": {
   "macro.json": {
    "estado": "ok",
@@ -7,7 +7,7 @@
   },
   "universe.json": {
    "estado": "ok",
-   "detalle": "4311 valores · 4294/4303 precios al día · Murphy 4221/4311 lecturas cuadran con sus velas"
+   "detalle": "4301 valores · 4286/4293 precios al día · Murphy 4207/4301 lecturas cuadran con sus velas"
   },
   "sectors.json": {
    "estado": "ok",
@@ -15,39 +15,39 @@
   },
   "score.json": {
    "estado": "ok",
-   "detalle": "4311 valores puntuados"
+   "detalle": "4301 valores puntuados"
   },
   "score_hist.json": {
    "estado": "ok",
-   "detalle": "7 semanas"
+   "detalle": "8 semanas"
   },
   "score_diario.json": {
    "estado": "ok",
-   "detalle": "25 fotos diarias"
+   "detalle": "30 fotos diarias"
   },
   "amplitud.json": {
    "estado": "ok",
-   "detalle": "EE. UU.: 27.0 % > SMA50, Europa: 41.1 % > SMA50"
+   "detalle": "EE. UU.: 42.3 % > SMA50, Europa: 65.1 % > SMA50"
   },
   "insiders.json": {
    "estado": "ok",
-   "detalle": "15917 operaciones · 81 días · pendientes 4"
+   "detalle": "16609 operaciones · 81 días · pendientes 4"
   },
   "risk.json": {
    "estado": "ok",
-   "detalle": "11 bolsas · 0 validadas · S&P 500 20.5 % · Nasdaq 100 27.4 % · Euro Stoxx 50 32.6 % · DAX 32.3 %"
+   "detalle": "11 bolsas · 0 validadas · S&P 500 18.2 % · Nasdaq 100 24.2 % · Euro Stoxx 50 32.6 % · DAX 27.2 %"
   },
   "geo.json": {
    "estado": "ok",
-   "detalle": "GPR 119.0 (p78) · 44 países · 2 pistas · 4021 valores"
+   "detalle": "GPR 119.0 (p78) · 44 países · 3 pistas · 4008 valores"
   },
   "stress.json": {
    "estado": "ok",
-   "detalle": "12 escenarios · 11 bolsas · 4091 valores · 11 divisas"
+   "detalle": "12 escenarios · 11 bolsas · 4078 valores · 11 divisas"
   },
   "prob.json": {
    "estado": "ok",
-   "detalle": "12 mercados · 0 validados · 4021 valores"
+   "detalle": "12 mercados · 0 validados · 4011 valores"
   },
   "top10.json": {
    "estado": "ok",
@@ -59,11 +59,11 @@
   },
   "red.json": {
    "estado": "ok",
-   "detalle": "9 enlaces · 678 10-K leídos · pendientes 0"
+   "detalle": "7 enlaces · 646 10-K leídos · pendientes 0"
   },
   "fuentes.json": {
    "estado": "ok",
-   "detalle": "33 de 33 fuentes responden · vídeo general: sí"
+   "detalle": "29 de 33 fuentes responden · vídeo general: sí"
   },
   "estrategia.json": {
    "estado": "ok",
@@ -71,19 +71,20 @@
   },
   "esef.json": {
    "estado": "ok",
-   "detalle": "528 valores europeos con cuentas ESEF · pendientes 0"
+   "detalle": "527 valores europeos con cuentas ESEF · pendientes 0"
   },
   "mercado.json": {
    "estado": "ok",
-   "detalle": "4308 de 4308 valores con dato · consenso 3933 · objetivo usable 3743 · 4308 ficheros"
+   "detalle": "4302 de 4302 valores con dato · consenso 3916 · objetivo usable 3768 · 4302 ficheros"
   },
   "opciones.json": {
-   "estado": "ok",
-   "detalle": "11 fiables de 77 leídos (77 con resultados en 30 días) · 11 ficheros"
+   "estado": "no válido",
+   "motivo": "opciones.json: «generado» tiene más de 4 días (2026-12-15T15:44:15+00:00)",
+   "recuperado": "última versión publicada"
   },
   "smart.json": {
    "estado": "ok",
-   "detalle": "83 gestores · 1980 valores"
+   "detalle": "83 gestores · 2058 valores"
   },
   "lab.json": {
    "estado": "ok",
@@ -91,15 +92,15 @@
   },
   "fund_cache.json": {
    "estado": "ok",
-   "detalle": "4444 entradas"
+   "detalle": "4463 entradas"
   },
   "news_cache.json": {
    "estado": "ok",
-   "detalle": "4416 entradas"
+   "detalle": "4443 entradas"
   },
   "sec_cache.json": {
    "estado": "ok",
-   "detalle": "2997 entradas"
+   "detalle": "3021 entradas"
   },
   "smart_cache.json": {
    "estado": "ok",
@@ -110,6 +111,8 @@
    "detalle": "2 entradas"
   }
  },
- "recuperados": [],
+ "recuperados": [
+  "opciones.json"
+ ],
  "sin_recuperar": []
 }
