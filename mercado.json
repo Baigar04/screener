@@ -1,0 +1,23 @@
+{
+ "generado": "2026-12-26T10:37:53+00:00",
+ "fuente": "Yahoo Finance vía yfinance (uso personal)",
+ "reglas": "claude/mercado-f17-reglas.md",
+ "caduca_dias": 10,
+ "cobertura": {
+  "universo": 4296,
+  "con_dato": 4296,
+  "caducados_o_sin_dato": 0,
+  "con_consenso": 3917,
+  "con_objetivo": 3927,
+  "objetivo_usable": 3767,
+  "con_cambios": 2755,
+  "avisos": {
+   "cambios con retraso": 2232,
+   "dudoso": 160,
+   "cambios a revisar": 203
+  },
+  "alarmas": []
+ },
+ "registro": 35,
+ "errores": []
+}
