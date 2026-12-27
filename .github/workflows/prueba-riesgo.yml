@@ -129,6 +129,19 @@ jobs:
           SEC_UA: ${{ secrets.SEC_UA }}
           TIINGO_KEY: ${{ secrets.TIINGO_KEY }}
         run: SONDA2=$([[ "${{ inputs.pasos }}" == *sonda2* ]] && echo 1 || echo '') python scripts/sonda_historico.py
+      - name: Datos publicados para revisar informes (fase 28)
+        if: contains(inputs.pasos, 'revision')
+        continue-on-error: true
+        run: |
+          mkdir -p rv/data/p rv/data/t rv/data/m rv/data/o
+          for f in amplitud esef estrategia examen_opciones fuentes geo insiders lab macro mercado opciones prob radar red registro risk score smart stress top10 universe sectors; do curl -fsSL "https://baigar04.github.io/screener/data/$f.json" -o "rv/data/$f.json" || true; done
+          for s in TER AVGO JPM SAN.MC ASML.AS XOM KO PLTR ITX.MC SHEL.L IDX_SP500 IDX_STOXX50; do for d in p t m o; do curl -fsSL "https://baigar04.github.io/screener/data/$d/$s.json" -o "rv/data/$d/$s.json" || true; done; done
+          find rv -size 0 -delete; ls -R rv | head -80
+      - uses: actions/upload-artifact@v4
+        if: contains(inputs.pasos, 'revision')
+        with:
+          name: revision28
+          path: rv
       - name: Muestra de datos publicados (para probar la web con cifras reales)
         if: contains(inputs.pasos, 'muestra')
         run: |
