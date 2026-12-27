@@ -15,8 +15,10 @@ function detail(sym) {
   if (DET[sym] && DET[sym] !== "…") return DET[sym];
   if (!DET[sym]) {
     DET[sym] = "…";
-    fetch(`data/t/${encodeURIComponent(sym)}.json`).then((x) => (x.ok ? x.json() : {})).catch(() => ({}))
-      .then((d) => { DET[sym] = d || {}; if (H.S.ficha?.sym === sym) H.render(); });
+    /* 24: con los datos del mercado (consenso) para que la valoración parta del año en curso */
+    const j = (u) => fetch(u).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+    Promise.all([j(`data/t/${encodeURIComponent(sym)}.json`), j(`data/m/${encodeURIComponent(sym.replace("/", "_"))}.json`)])
+      .then(([d, m]) => { DET[sym] = { ...(d || {}), m: m || null }; if (H.S.ficha?.sym === sym) H.render(); });
   }
   return null;
 }
@@ -773,7 +775,7 @@ function secInforme(c, modo = "evidencia") {
     const gi = aviso + (E.gi?.g != null ? `<div class="inf-l">El precio descuenta ventas a <b class="num">${sgn(E.gi.g, 1)} %</b> anual 5 años · su historia ${sgn(E.cg, 1)} % (${esc(E.desde)}-${esc(E.hasta)})</div>` : `<div class="inf-l">${esc(window.SCRTesis.lecturaLargo(E))}</div>`);
     largo = hzCard("Largo · 3-5 años", `<span class="ui-pill te">Escenarios, no probabilidad</span>`, b.up == null ? "neg." : `${sgn(b.up, 0)} %`,
       `valor del escenario base (${b.px > 0 ? nf(b.px, 2) + " " + cur : "negativo"}) frente al precio (${nf(r.precio, 2)} ${cur})`, gi + tbl,
-      `<b>Reglas fijadas antes de mirar resultados.</b> Ventas: crecen 5 años al ritmo del escenario y convergen al ${nf(E.gt, 1)} % en los años 6-10. Ritmo base = media entre su crecimiento compuesto (${sgn(E.cg, 1)} %, ${esc(E.desde)}-${esc(E.hasta)}) y el del último ejercicio (${E.last == null ? "sin dato" : sgn(E.last, 1) + " %"}), entre −5 % y 25 %; bajista y alcista = base ∓ ${nf(E.sig, 1)} puntos (la dispersión de su crecimiento anual). Margen de caja libre: mediana ${nf(E.mBase, 1)} %; bajista, su peor ejercicio (sin bajar de la mitad); alcista, el mejor (sin pasar de 1,5 veces). Descuento ${nf(E.k, 1)} % = ${esc(E.rf.src)} ${nf(E.rf.v, 2)} % + beta ${nf(E.beta, 2)} × 5 % (beta acotada entre 0,8 y 2). ${E.fxs ? `Cuentas en otra divisa: ${esc(E.fxs)}. ` : ""}Deuda neta ${E.nd == null ? "sin dato (se toma 0)" : window.SCRFmt?.big ? window.SCRFmt.big(E.nd, r.moneda) : nf(E.nd / 1e6, 0) + " M"}. Cuentas: ${esc(E.src)}. Con el bono a 10 años alto y una prima de mercado del 5 %, muchos valores salen por debajo del precio: el mercado aplica hoy una prima menor. Compara la exigencia entre valores parecidos más que el signo. Son escenarios para ver qué tiene que pasar, no una probabilidad ni un precio objetivo: no hay examen que los valide.`);
+      `<b>Reglas fijadas antes de mirar resultados (fase 24).</b> ${reglasValor(E, cur)} Descuento ${nf(E.k, 1)} % = ${esc(E.rf.src)} ${nf(E.rf.v, 2)} % + beta ${nf(E.beta, 2)} × 5 % (beta acotada entre 0,8 y 2). ${E.fxs ? `Cuentas en otra divisa: ${esc(E.fxs)}. ` : ""}Deuda neta ${E.nd == null ? "sin dato (se toma 0)" : window.SCRFmt?.big ? window.SCRFmt.big(E.nd, r.moneda) : nf(E.nd / 1e6, 0) + " M"}. Cuentas: ${esc(E.src)}. Con el bono a 10 años alto y una prima de mercado del 5 %, muchos valores salen por debajo del precio: el mercado aplica hoy una prima menor. Compara la exigencia entre valores parecidos más que el signo. Son escenarios para ver qué tiene que pasar, no una probabilidad ni un precio objetivo: no hay examen que los valide.`);
   } else largo = hzCard("Largo · 3-5 años", `<span class="ui-pill nu">${E?.neg ? "Sin flujo positivo" : "No aplica"}</span>`, "—", esc(E?.na || "Módulo de valoración no disponible."), "", null);
   /* tesis */
   const R = reading(c);
@@ -925,6 +927,8 @@ function lecValor(E, precio, cur) {
   if (!(b.px > 0)) return `Con estos supuestos el escenario base sale ${LB("negativo", "neg")}: la deuda pesa más que el flujo de caja; el método mide mal este valor.`;
   const up = b.up, cls = up >= 15 ? "pos" : up <= -15 ? "neg" : "";
   let t = `Según sus cuentas, el escenario base vale ${LB(`${nf(b.px, 2)} ${cur}`)} ${LB("hoy")}, un ${LB(`${nf(Math.abs(up), 0)} %`, cls)} ${up >= 0 ? "por encima del" : "por debajo del"} precio (${nf(precio, 2)}).`;
+  if (E.base) t += ` Parte de ${LB(baseTxt(E))}${E.cons?.g1 != null ? `, con el ${sgn(E.cons.g1, 0)} % que prevén los analistas para el año siguiente` : ""} y de un margen de caja del ${LB(`${nf(E.mBase, 1)} %`)} (${E.estable ? "el actual, estable" : "media del actual y su historia"}).`;   /* 24 */
+  if (E.ciclico) t += ` ${LB("Valor cíclico:", "warn")} su historia mide el ciclo y el valor depende de en qué punto esté.`;
   if (E.gi?.g != null) {
     const g = E.gi.g, h = E.cg, exige = h != null && g > h + 2;
     t += ` ${exige ? "Por tanto, para justificar el precio" : "Para justificar el precio"} sus ventas tendrían que crecer un ${LB(`${sgn(g, 1)} %`, exige ? "warn" : "")} al año durante 5 años, ${h == null ? "" : `frente al ${sgn(h, 1)} % de su historia`}${exige ? ": el mercado pide más de lo que ha hecho" : h != null && g < h - 2 ? ": menos de lo que ha hecho" : ""}.`;
@@ -1175,6 +1179,28 @@ function lecResumen(x) {
   return `${LB(x.label + ".", x.cls)} ${x.valor.charAt(0).toUpperCase() + x.valor.slice(1)}<span id="flec-mkt"></span><span id="flec-evt"></span>.${riesgo ? ` En riesgo, ${riesgo}.` : ""}${tv ? ` ${tv.charAt(0).toUpperCase() + tv.slice(1)}.` : ""}`;
 }
 
+/* 24 · reglas de la valoración en una frase (Evidencia y bloque 6) */
+const baseTxt = (E) => { const s = E.base?.src || "último ejercicio"; return (/^año en curso/.test(s) ? "las ventas del año en curso según el consenso" : /^últimos 12/.test(s) ? `las ventas de los últimos 12 meses (SEC, hasta el ${fmtDate(E.base.fin)})` : `las ventas del ${s}`); };
+function reglasValor(E, cur) {
+  const big = (v) => (window.SCRFmt?.big ? window.SCRFmt.big(v, E.moneda) : `${nf(v / 1e6, 0)} M`);
+  const ventas = E.cons?.g1 != null
+    ? `año 1 al ${sgn(E.cons.g1, 1)} % (consenso de ${E.cons.n1} analistas), convergiendo en línea recta hasta el ritmo de su historia (${sgn(E.gBase, 1)} %) en el año 5`
+    : `5 años al ritmo de su historia (${sgn(E.gBase, 1)} %)`;
+  const marg = E.estable
+    ? `el actual, ${nf(E.mAct, 1)} % (${esc(E.mActSrc)}), porque es estable: el actual y los dos últimos ejercicios (el último, ${nf(E.mUlt, 1)} %) están a menos de un 25 % de su media`
+    : `la media entre el actual, ${nf(E.mAct, 1)} % (${esc(E.mActSrc)}), y la mediana de 5 años, ${nf(E.mMed, 1)} %: ${nf(E.mBase, 1)} %`;
+  return `Año base: ${baseTxt(E)}, ${big(E.base?.v)}. Ventas: ${ventas}; luego, hacia el ${nf(E.gt, 1)} % en los años 6-10. Ritmo de su historia = media entre su crecimiento compuesto (${sgn(E.cg, 1)} %, ${esc(E.desde)}-${esc(E.hasta)}) y el del último ejercicio (${E.last == null ? "sin dato" : sgn(E.last, 1) + " %"}), entre −5 % y 25 %; bajista y alcista, el mismo camino ∓ ${nf(E.sig, 1)} puntos. Margen de caja libre (operativo − inversión − pagos en acciones): ${marg}.${/SEC/.test(E.mActSrc || "") ? " La inversión y los pagos en acciones de los 12 meses se estiman con su peso del último ejercicio: los 10-Q estructurados no dan la inversión trimestral." : ""}${E.ciclico ? " Aviso: valor cíclico (sus ventas han caído un 10 % o más algún año y subido un 15 % o más otro): su historia mide el ciclo y el valor depende de en qué punto esté." : ""}`;
+}
+function puenteValor(E, cur) {
+  const P = E.puente; if (!P) return "";
+  const f = (v) => `<td class="num ${v > 0 ? "pos" : v < 0 ? "neg" : ""}">${sgn(v, 2)}</td>`;
+  return `<div class="apu-s" style="margin-top:6px">Del método anterior al de hoy (${cur} por acción)</div><table class="ft inf-t"><tbody>
+    <tr><td>Método anterior (último ejercicio, mediana de 5 años, sin consenso)</td><td class="num">${nf(P.anterior, 2)}</td></tr>
+    <tr><td>+ año base: ${baseTxt(E)}</td>${f(P.base)}</tr>
+    <tr><td>+ margen: ${E.estable ? "el actual (estable)" : "media del actual y la mediana"}</td>${f(P.margen)}</tr>
+    <tr><td>+ crecimiento del consenso en los primeros años</td>${f(P.consenso)}</tr>
+    <tr class="b"><td><b>Escenario base de hoy</b></td><td class="num"><b>${nf(P.hoy, 2)}</b></td></tr></tbody></table>`;
+}
 /* Fase 20 · método reproducible: WACC con su composición, pagos en acciones, sensibilidad y aviso de adquisición */
 function metodoValor(E, cur) {
   const W = E.wacc, b = E.S[1];
@@ -1189,7 +1215,7 @@ function metodoValor(E, cur) {
   const tope = E.tope ? `<div class="hint">Su historia daría un ritmo del ${sgn(E.tope.sin, 1)} %, que el modelo ${E.tope.sin > 25 ? "acota al 25 %" : "usa tal cual"}; con un tope del 15 % el escenario base valdría ${nf(E.tope.px15, 2)} ${cur}.</div>` : "";
   const adq = E.adq?.length ? `<div class="hint warn">⚠ Ventas +40 % o más en ${E.adq.join(", ")}: posible adquisición. El ritmo base sale de esa historia y puede estar inflado.</div>` : "";
   return `${wtxt}<div class="hint">${sb}</div>${adq}${tope}<div class="apu-s" style="margin-top:6px">Sensibilidad del escenario base (${cur} por acción)</div>${sens}
-    <div class="hint">Método: flujo de caja libre de 10 años (5 al ritmo de ventas del escenario, ${sgn(E.gBase, 1)} % en el base, y 5 convergiendo al ${nf(E.gt, 1)} %) más la perpetuidad a ese ritmo, descontado al ${nf(E.k, 2)} %, menos la deuda neta, entre las acciones actuales. El valor a 12 meses del bloque 3 es el de hoy × (1 + ${nf(E.k, 2)} %). Ritmo base = media entre su crecimiento compuesto (${sgn(E.cg, 1)} %, ${esc(E.desde)}-${esc(E.hasta)}) y el del último ejercicio, entre −5 % y 25 %; margen = mediana de 5 años. Cuentas: ${esc(E.src)}.</div>`;
+    <div class="hint">Método: flujo de caja libre de 10 años más la perpetuidad, descontado al ${nf(E.k, 2)} %, menos la deuda neta, entre las acciones actuales. ${reglasValor(E, cur)} El valor a 12 meses del bloque 3 es el de hoy × (1 + ${nf(E.k, 2)} %). Cuentas: ${esc(E.src)}.</div>${puenteValor(E, cur)}`;
 }
 /* ---------- Fase 6 · tamaño de posición (regla de riesgo; «claude/riesgo-f6-reglas.md») ---------- */
 function tamano(r, worst, h3) {

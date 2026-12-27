@@ -98,6 +98,29 @@ function eurPor(c) {
   const x = window.SCRStress?.data?.()?.divisas?.fx?.[c], last = x?.serie?.[x.serie.length - 1];
   return last && last[1] > 0 ? { v: last[1], f: last[0], src: x.fuente } : null;
 }
+/* fase 24: últimos 12 meses con los trimestres de la SEC y consenso utilizable (igual que scripts/escenarios.py) */
+const MK_CADUCA_T = 10, dias = (a, b) => Math.round((new Date(String(b).slice(0, 10) + "T00:00:00Z") - new Date(String(a).slice(0, 10) + "T00:00:00Z")) / 864e5);
+function ttmSec(d, fe) {
+  const ok = (x) => typeof x === "number" && Number.isFinite(x);
+  const q = (d?.sec?.q || []).filter((x) => x.length > 11 && ok(x[2]) && x[2] > 0).sort((a, b) => (String(a[0]) < String(b[0]) ? -1 : 1));
+  if (q.length < 4 || String(q[q.length - 1][0]) <= String(fe)) return null;
+  const u = q.slice(-4);
+  for (let i = 1; i < 4; i++) { const dd = dias(u[i - 1][0], u[i][0]); if (!(dd >= 75 && dd <= 105)) return null; }
+  const out = { v: u.reduce((a, x) => a + x[2], 0), fin: String(q[q.length - 1][0]).slice(0, 10), cfo: null };
+  const last = q[q.length - 1], prev = q.find((x) => Math.abs(dias(x[0], last[0]) - 365) <= 20);
+  const f0 = (d?.sec?.fy || []).find((x) => String(x[0]).slice(0, 10) === String(fe).slice(0, 10));
+  if (prev && f0 && ok(last[11]) && ok(prev[11]) && f0.length > 7 && ok(f0[7])) out.cfo = last[11] + f0[7] - prev[11];
+  return out;
+}
+function consensoOk(m, cf, vUlt, hoy) {
+  if (!m || !m.f || dias(m.f, hoy) > MK_CADUCA_T || dias(m.f, hoy) < 0) return null;
+  if (String(m.mon_bpa || m.mon || "").toUpperCase().slice(0, 3) !== cf) return null;
+  const V = m.ventas || {}, a = V["0y"] || [], b = V["+1y"] || [], ok = (x) => typeof x === "number" && Number.isFinite(x) && x > 0;
+  const v0 = a.length > 3 && ok(a[0]) && (a[3] || 0) >= 3 ? a[0] : null;
+  if (v0 == null || !(v0 / vUlt >= 0.5 && v0 / vUlt <= 3)) return null;
+  const v1 = b.length > 3 && ok(b[0]) && (b[3] || 0) >= 3 ? b[0] : null;
+  return { v0, n0: a[3], g1: v1 ? (v1 / v0 - 1) * 100 : null, n1: v1 ? b[3] : null, f: m.f };
+}
 function escenarios(r, d, o = {}) {
   if (FIN.test(r.industria || "")) return { na: "No aplica a bancos, aseguradoras y gestoras: su flujo de caja es su materia prima. Para ellas cuenta el P/VC frente a su historia y el ROE." };
   const mp = String(r.moneda || ""), mf = String(r.moneda_fin || mp);
@@ -113,44 +136,76 @@ function escenarios(r, d, o = {}) {
   if (rows.length < 3) return { na: "Hacen falta al menos 3 ejercicios con ventas y flujo de caja libre." };
   const shares = r.acciones;
   if (!(shares > 0) || !(r.precio > 0)) return { na: "Sin número de acciones o precio en la fuente." };
-  const ms = rows.slice(-5).map((x) => x.f / x.v).filter(Number.isFinite), mBase = med(ms);
+  const ms = rows.slice(-5).map((x) => x.f / x.v).filter(Number.isFinite), mMed = med(ms);
   const nd = r.deuda != null && r.caja != null ? r.deuda - r.caja : null;
-  if (!(mBase > 0)) return { na: `Su flujo de caja libre mediano es negativo (${nf(mBase * 100, 1)} % de las ventas): el precio descuenta un cambio de rumbo, no una continuación, y un flujo descontado no lo puede medir.`, neg: true };
-  const mBear = Math.max(Math.min(...ms), mBase / 2), mBull = Math.min(Math.max(...ms), mBase * 1.5);
   const gs = []; for (let i = 1; i < rows.length; i++) gs.push((rows[i].v / rows[i - 1].v - 1) * 100);
   const n = rows.length - 1, cg = ((rows[n].v / rows[0].v) ** (1 / n) - 1) * 100;
   const lastG = (rows[n].v / rows[n - 1].v - 1) * 100;
   const parts = [cg, lastG].filter(Number.isFinite), gBase = clamp(parts.reduce((a, b) => a + b, 0) / parts.length, -5, 25);
   const mu = gs.reduce((a, b) => a + b, 0) / gs.length, sd = gs.length >= 2 ? Math.sqrt(gs.reduce((a, b) => a + (b - mu) ** 2, 0) / (gs.length - 1)) : 5;
-  const sig = clamp(sd, 3, 10), gBear = gBase - sig, gBull = Math.min(35, gBase + sig);
+  const sig = clamp(sd, 3, 10);
+  /* fase 24 · año base, margen actual y consenso (claude/valoracion2-f24-reglas.md; igual que scripts/escenarios.py) */
+  const hoy = o.hoy || new Date().toISOString().slice(0, 10);
+  const L = rows[n], mUlt = L.f / L.v, mUlt2 = rows[n - 1].f / rows[n - 1].v;
+  const fyAll = d?.sec?.fy || [];
+  const fe = HC.src === "SEC 10-K" ? (fyAll.find((x) => String(x[0]).slice(0, 4) === L.y) || [null])[0] : null;
+  const T = fe ? ttmSec(d, String(fe).slice(0, 10)) : null;
+  const cons = consensoOk(d?.m, cf, L.v, hoy);
+  let v0, base;
+  if (cons) { v0 = cons.v0; base = { v: cons.v0, src: "año en curso (consenso)", n: cons.n0 }; }
+  else if (T) { v0 = T.v; base = { v: T.v, src: "últimos 12 meses (SEC)", fin: T.fin }; }
+  else { v0 = L.v; base = { v: L.v, src: `último ejercicio (${L.y})` }; }
+  let mAct, mActSrc;
+  if (T && T.cfo != null) {
+    const fyL = fyAll.find((x) => String(x[0]).slice(0, 10) === String(fe).slice(0, 10));
+    const capexS = typeof fyL[8] === "number" && Number.isFinite(fyL[8]) ? fyL[8] / fyL[2] : 0;
+    mAct = T.cfo / T.v - capexS - (L.s || 0) / L.v; mActSrc = "últimos 12 meses (SEC)";
+  } else { mAct = mUlt; mActSrc = `último ejercicio (${L.y})`; }
+  const trio = [mAct, mUlt, mUlt2], mm = (trio[0] + trio[1] + trio[2]) / 3;
+  const estable = mm > 0 && trio.every((x) => Math.abs(x - mm) <= 0.25 * Math.abs(mm));
+  const mBase = estable ? mAct : (mAct + mMed) / 2;
+  if (!(mBase > 0)) return { na: `Su flujo de caja libre es negativo (${nf(mBase * 100, 1)} % de las ventas): el precio descuenta un cambio de rumbo, no una continuación, y un flujo descontado no lo puede medir.`, neg: true };
+  const pool = ms.concat([mAct]);
+  const mBear = Math.max(Math.min(...pool), mBase / 2), mBull = Math.min(Math.max(...pool), mBase * 1.5);
+  const ciclico = gs.length > 0 && Math.min(...gs) <= -10 && Math.max(...gs) >= 15;
+  const g1 = cons && cons.g1 != null ? cons.g1 : null;
+  const camino = (desp) => (g1 == null ? [0, 1, 2, 3, 4].map(() => gBase + desp) : [0, 1, 2, 3, 4].map((i) => g1 + (gBase - g1) * (i / 4) + desp));
   const rf = tipo10(cf), beta = r.beta != null ? clamp(r.beta, 0.8, 2) : 1;
-  const v0 = rows[n].v, fx = fxr * (pence ? 100 : 1);
+  const fx = fxr * (pence ? 100 : 1);
   const W = wacc(rf.v, beta, rows, r, cf, fx, shares, r.precio);
   const k = (o.r != null ? o.r : W.wacc) / 100, gt = Math.min(o.gt != null ? o.gt : 2.5, k * 100 - 3) / 100;
-  /* valor por acción; g2 (opcional) = crecimiento de los años 1 y 2 (escenario consenso); kk = otra tasa (sensibilidad) */
-  const valueX = (g, m, g2 = null, kk = k) => {
-    const gtt = Math.min(o.gt != null ? o.gt : 2.5, kk * 100 - 3) / 100;
-    let V = v0, pvs = 0, F = 0;
-    for (let t = 1; t <= 10; t++) { const gg = g2 && t <= 2 ? g2[t - 1] / 100 : t <= 5 ? g / 100 : g / 100 + (gtt - g / 100) * ((t - 5) / 5); V *= 1 + gg; F = V * m; pvs += F / (1 + kk) ** t; }
+  /* valor por acción con un camino de 5 años (path, en %); V0 = otra base; kk = otra tasa (sensibilidad) */
+  const valueP = (path, m, V0 = null, kk = k) => {
+    const gtt = Math.min(o.gt != null ? o.gt : 2.5, kk * 100 - 3) / 100, g5 = path[4] / 100;
+    let V = V0 == null ? v0 : V0, pvs = 0, F = 0;
+    for (let t = 1; t <= 10; t++) { const gg = t <= 5 ? path[t - 1] / 100 : g5 + (gtt - g5) * ((t - 5) / 5); V *= 1 + gg; F = V * m; pvs += F / (1 + kk) ** t; }
     const ev = pvs + (F * (1 + gtt)) / (kk - gtt) / (1 + kk) ** 10;
     return ((ev - (nd || 0)) / shares) * fx;
   };
-  const value = (g, m) => valueX(g, m);
-  const S = [["Bajista", gBear, mBear], ["Base", gBase, mBase], ["Alcista", gBull, mBull]].map(([t, g, m]) => { const px = value(g, m); return { t, g, m: m * 100, px, up: px > 0 ? (px / r.precio - 1) * 100 : null }; });
+  const value = (g, m) => valueP([g, g, g, g, g], m);
+  const S = [["Bajista", -sig, mBear], ["Base", 0, mBase], ["Alcista", sig, mBull]].map(([t, desp, m]) => {
+    const path = camino(desp).map((x) => (desp > 0 ? Math.min(35, x) : x)), px = valueP(path, m);
+    return { t, g: path[0], m: m * 100, px, up: px > 0 ? (px / r.precio - 1) * 100 : null };
+  });
   let gi = null, lo = -30, hi = 60;
   if (value(hi, mBase) < r.precio) gi = { above: true };
   else if (value(lo, mBase) > r.precio) gi = { below: true };
   else { for (let i = 0; i < 70; i++) { const m = (lo + hi) / 2; if (value(m, mBase) > r.precio) hi = m; else lo = m; } gi = { g: (lo + hi) / 2 }; }
+  /* puente: del método anterior (último ejercicio, mediana de 5 años, sin consenso) al de hoy */
+  const gB5 = [gBase, gBase, gBase, gBase, gBase];
+  const p0 = valueP(gB5, mMed, L.v), p1 = valueP(gB5, mMed), p2 = valueP(gB5, mBase), p3 = S[1].px;
+  const puente = { anterior: p0, base: p1 - p0, margen: p2 - p1, consenso: p3 - p2, hoy: p3 };
   /* fase 20: pagos en acciones, aviso de adquisiciones, sensibilidad y escenario consenso (claude/valoracion-f20-reglas.md) */
   const conS = rows.slice(-5).filter((x) => x.s != null);
-  const sbc = conS.length ? { pct: med(conS.map((x) => x.s / x.v)) * 100, n: conS.length, px_sin: value(gBase, med(rows.slice(-5).map((x) => (x.f + (x.s || 0)) / x.v))) } : null;
+  const sbc = conS.length ? { pct: med(conS.map((x) => x.s / x.v)) * 100, n: conS.length, px_sin: valueP(camino(0), mBase + med(conS.map((x) => x.s / x.v))) } : null;
   const adq = []; for (let i = 1; i < rows.length; i++) if (rows[i].v / rows[i - 1].v - 1 > 0.40) adq.push(rows[i].y);
-  const sens = [k - 0.01, k, k + 0.01].map((kk) => [0.8, 1, 1.2].map((f) => valueX(gBase, mBase * f, null, kk)));
+  const sens = [k - 0.01, k, k + 0.01].map((kk) => [0.8, 1, 1.2].map((f) => valueP(camino(0), mBase * f, null, kk)));
   const gSin = parts.reduce((a, b) => a + b, 0) / parts.length;
-  const tope = gSin > 15 ? { sin: gSin, px15: valueX(Math.min(gSin, 15), mBase) } : null;
-  const consenso = (g0, g1) => (Number.isFinite(g0) && Number.isFinite(g1) ? valueX(gBase, mBase, [g0, g1]) : null);
+  const tope = gSin > 15 ? { sin: gSin, px15: value(Math.min(gSin, 15), mBase) } : null;
+  /* 20/24: con el consenso ya dentro del año base y del año 1, su parte en la descomposición es cero */
+  const consenso = (g0, g1x) => (cons ? S[1].px : Number.isFinite(g0) && Number.isFinite(g1x) ? valueP([g0, g1x, gBase, gBase, gBase], mBase) : null);
   return { S, gi, cg, n, last: lastG, fxs, sig, mBase: mBase * 100, k: k * 100, gt: gt * 100, rf, beta, nd, src: HC.src, desde: rows[0].y, hasta: rows[n].y, moneda: mp,
-    wacc: W, sbc, adq, sens, tope, consenso, gBase };
+    wacc: W, sbc, adq, sens, tope, consenso, gBase, base, mAct: mAct * 100, mActSrc, mUlt: mUlt * 100, mMed: mMed * 100, estable, ciclico, cons, camino: camino(0), puente };
 }
 function lecturaLargo(E) {
   if (!E || E.na) return null;

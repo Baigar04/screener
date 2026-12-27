@@ -275,6 +275,7 @@ def medio(elig, R, score, prob, lab):
 
 
 F20 = {"con_valor": 0, "sbc": 0, "adq": 0, "wacc_menor": 0}
+F24 = {"margen estable": 0, "cíclico": 0, "con consenso del año siguiente": 0}   # fase 24: recuento de las reglas en el universo
 
 
 def largo(elig, R, stress, macro):
@@ -293,7 +294,17 @@ def largo(elig, R, stress, macro):
         except (OSError, ValueError):
             motivos["sin cuentas"] = motivos.get("sin cuentas", 0) + 1
             continue
+        try:   # fase 24: con los datos del mercado, la valoración parte del año en curso
+            d["m"] = json.load(open(os.path.join(DATA, "m", f"{s.replace('/', '_')}.json")))
+        except (OSError, ValueError):
+            d["m"] = None
         e = escenarios(r, d, t10, fx, us, ez)
+        if "na" not in e:
+            b = e["base"]["src"].split(" (")[0]
+            F24[b] = F24.get(b, 0) + 1
+            F24["margen estable"] += bool(e["estable"])
+            F24["cíclico"] += bool(e["ciclico"])
+            F24["con consenso del año siguiente"] += bool(e["cons"] and e["cons"].get("g1") is not None)
         if "na" not in e:   # fase 20: recuento en todo el universo
             F20["con_valor"] += 1
             F20["sbc"] += bool(e.get("sbc"))
@@ -318,6 +329,7 @@ def largo(elig, R, stress, macro):
     positivos = sum(1 for e in res.values() if e["S"][1]["up"] > 0)
     log(f"Fase 20 · valoración: {F20['con_valor']} valores con valor · pagos en acciones restados en {F20['sbc']} · aviso de adquisición en {F20['adq']} · "
         f"WACC por debajo del coste del capital propio (deuda) en {F20['wacc_menor']}")
+    log("Fase 24 · valoración 2.0:", json.dumps(F24, ensure_ascii=False))
     return {"items": items, "n_aplicables": len(res), "n_sobre_precio": positivos, "descartes": motivos}
 
 

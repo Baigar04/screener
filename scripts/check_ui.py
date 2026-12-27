@@ -1070,7 +1070,7 @@ def conclusion_f22(pg, base):
             await Promise.all(U.slice(i, i + 40).map(async (r) => {
                 try {
                     const [d, m, o] = await Promise.all([j('data/t/' + enc(r.sym) + '.json'), j('data/m/' + enc(r.sym) + '.json'), j('data/o/' + enc(r.sym) + '.json')]);
-                    const I = C.entradasHz(r, d || {}, m, o);
+                    const I = C.entradasHz(r, { ...(d || {}), m }, m, o);   /* 24: la valoración usa el consenso, como en la ficha */
                     if (o && o.fiable) {
                         const p = await window.SCRChart.loadPrices(r.sym).catch(() => null);
                         const R = p ? C.reacciones(p) : [];
@@ -1127,6 +1127,39 @@ def datos_f23(pg, base):
         return out; }""")
     print(f"     VENTAS PREVISTAS 23 · {r['n']} valores con consenso · {r['con']} crecimientos calculados · bases {r['fuentes']} · sin % por base casi nula: {r.get('sinComp', 0)} · incoherentes: {len(r['raros'])} {r['raros'][:5]}", flush=True)
     check("23: crecimientos de ventas previstas calculados desde sus cifras y una base comparable en todo el universo", r["con"] > 0 and not r["raros"], "; ".join(r["raros"][:3]))
+
+
+def valoracion_f24(pg, base):
+    """Fase 24: valoración desde el año en curso; en todo el universo el puente suma y no hay cifras rotas; bloque 6 con reglas y puente."""
+    for sym in ("TER", "AVGO"):
+        pg.goto(base + "#/empresa/" + sym)
+        try:
+            pg.wait_for_selector("#view .dc", timeout=60000)
+        except Exception:  # noqa: BLE001
+            check(f"24 {sym}: informe cargado", False, "no carga"); continue
+        pg.wait_for_timeout(4000)
+        d = pg.evaluate("""() => { const b6 = [...document.querySelectorAll('#view .dc .dc-b')].find(b => /Valoración/.test(b.querySelector('h2')?.textContent || ''));
+            b6?.querySelectorAll('details').forEach(x => x.open = true); return b6 ? b6.innerText : ''; }""")
+        info = pg.evaluate("() => { const V = window.SCRValorE; if (!V) return null; const E = V.E; return { base: E.base, mAct: E.mAct, mMed: E.mMed, mBase: E.mBase, estable: E.estable, ciclico: E.ciclico, g1: E.cons && E.cons.g1, px: E.S[1].px, puente: E.puente }; }")
+        print(f"     VALORACIÓN 2.0 {sym}: {info}", flush=True)
+        check(f"24 {sym}: bloque 6 con año base, regla del margen y puente", ("Año base:" in d and "del método anterior al de hoy" in d.lower()) or "Sin valoración por flujo de caja" in d, d[:140])
+    r = pg.evaluate("""async () => {
+        const U = SCRUni(), enc = (s) => encodeURIComponent(s.replace('/', '_')), j = (u) => fetch(u).then((x) => x.ok ? x.json() : null).catch(() => null);
+        const out = { n: 0, base: {}, estable: 0, ciclico: 0, malos: [], err: [] };
+        for (let i = 0; i < U.length; i += 40) await Promise.all(U.slice(i, i + 40).map(async (r) => {
+            try {
+                const [d, m] = await Promise.all([j('data/t/' + enc(r.sym) + '.json'), j('data/m/' + enc(r.sym) + '.json')]);
+                if (!d) return;
+                const E = window.SCRTesis.escenarios(r, { ...d, m });
+                if (!E || E.na) return;
+                out.n++; const b = E.base.src.split(' (')[0]; out.base[b] = (out.base[b] || 0) + 1; out.estable += E.estable ? 1 : 0; out.ciclico += E.ciclico ? 1 : 0;
+                const P = E.puente, suma = P.anterior + P.base + P.margen + P.consenso;
+                if (!E.S.every((x) => Number.isFinite(x.px)) || Math.abs(suma - P.hoy) > 1e-6 * Math.max(1, Math.abs(P.hoy)) || !(E.mBase > 0)) out.malos.push(r.sym);
+            } catch (e) { out.err.push(r.sym + ': ' + String(e).slice(0, 60)); }
+        }));
+        return out; }""")
+    print(f"     VALORACIÓN 2.0 · universo: {r['n']} con valor · año base {r['base']} · margen estable {r['estable']} · cíclicos {r['ciclico']} · rotos {len(r['malos'])} {r['malos'][:5]} · errores {len(r['err'])} {r['err'][:3]}", flush=True)
+    check(f"24: valoración sin cifras rotas y con el puente cuadrado en todo el universo ({r['n']} valores)", r["n"] > 0 and not r["malos"] and len(r["err"]) <= 0.005 * max(r["n"], 1), "; ".join((r["malos"] + r["err"])[:3]))
 
 
 def europa_f13(pg, base):
@@ -1252,7 +1285,7 @@ def main():
         errs = []
         where = ["inicio"]
         pg.on("pageerror", lambda e: errs.append(f"{where[0]}: {e}"))
-        for fn in (fichas, navegacion, movil, fase2, tanda2, fase5, fase6, fase7, fase9, diseno1, diseno3, ranking, grafico, riesgo, geopolitica, escenarios, r1, r2, r3, r4, radar, contagio, ra4, fuentes, interfaz_f4, interfaz_f5, riesgo_f6, anchos, cartera_n, multiplos_f9, robustez_f10, area_vieja, europa_f13, informe_15a, stress_f16, mercado_f17, opciones_f18, lectura_f19, valoracion_f20, murphy_f21, conclusion_f22, datos_f23):
+        for fn in (fichas, navegacion, movil, fase2, tanda2, fase5, fase6, fase7, fase9, diseno1, diseno3, ranking, grafico, riesgo, geopolitica, escenarios, r1, r2, r3, r4, radar, contagio, ra4, fuentes, interfaz_f4, interfaz_f5, riesgo_f6, anchos, cartera_n, multiplos_f9, robustez_f10, area_vieja, europa_f13, informe_15a, stress_f16, mercado_f17, opciones_f18, lectura_f19, valoracion_f20, murphy_f21, conclusion_f22, datos_f23, valoracion_f24):
             try:
                 fn(pg, base)
             except Exception as e:  # noqa: BLE001
