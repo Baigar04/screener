@@ -1,5 +1,5 @@
 {
- "generado": "2026-12-27T19:41:39+00:00",
+ "generado": "2026-12-27T21:17:59+00:00",
  "ficheros": {
   "macro.json": {
    "estado": "ok",
@@ -7,7 +7,7 @@
   },
   "universe.json": {
    "estado": "ok",
-   "detalle": "4301 valores · 4286/4292 precios al día · Murphy 4207/4301 lecturas cuadran con sus velas"
+   "detalle": "4301 valores · 4287/4293 precios al día · Murphy 4208/4301 lecturas cuadran con sus velas"
   },
   "sectors.json": {
    "estado": "ok",
@@ -18,9 +18,8 @@
    "detalle": "4301 valores puntuados"
   },
   "score_hist.json": {
-   "estado": "no válido",
-   "motivo": "score_hist.json: ha perdido semanas registradas",
-   "recuperado": "última versión publicada"
+   "estado": "ok",
+   "detalle": "8 semanas"
   },
   "score_diario.json": {
    "estado": "ok",
@@ -40,7 +39,7 @@
   },
   "geo.json": {
    "estado": "ok",
-   "detalle": "GPR 119.0 (p78) · 44 países · 3 pistas · 4007 valores"
+   "detalle": "GPR 119.0 (p78) · 44 países · 3 pistas · 4008 valores"
   },
   "stress.json": {
    "estado": "ok",
@@ -113,8 +112,7 @@
   }
  },
  "recuperados": [
-  "opciones.json",
-  "score_hist.json"
+  "opciones.json"
  ],
  "sin_recuperar": []
 }
