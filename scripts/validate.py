@@ -564,7 +564,9 @@ def v_mercado(d, prev):
             continue
         for k in ("bpa", "ventas"):
             for per, v in (x.get(k) or {}).items():
-                check(isinstance(v, list) and len(v) == 5 and (v[3] is None or v[3] >= 0), f"mercado: {p.stem} {k} {per} con formato inesperado")
+                check(isinstance(v, list) and len(v) in (5, 6) and (v[3] is None or v[3] >= 0), f"mercado: {p.stem} {k} {per} con formato inesperado")
+                if k == "ventas" and len(v) == 6 and v[4] is not None:   # 23: crecimiento calculado por nosotros, nunca el campo roto de Yahoo
+                    check(v[0] and v[5] is not None and v[5] > 0 and abs(v[0] / v[5] - 1 - v[4]) < 1e-3 if per in ("0q", "0y") else True, f"mercado: {p.stem} ventas {per}: crecimiento que no sale de sus cifras")
         o = x.get("obj") or {}
         check(isinstance(o.get("avisos"), list), f"mercado: {p.stem} objetivo sin lista de avisos")
         if o.get("usable"):   # un objetivo usable nunca rompe las reglas fijas

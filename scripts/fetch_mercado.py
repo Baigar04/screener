@@ -62,6 +62,20 @@ def tabla(df, cols, nd=4):
     return out
 
 
+def crec_ventas(v):
+    """Fase 23: el crecimiento de las ventas previstas lo calculamos nosotros. El campo «growth» de Yahoo llega roto en
+    ventas (TER, 16-dic: 0 % y +100 % en vez de +21 % y +64 %). Trimestre y año en curso: media frente a las ventas del
+    mismo periodo del año anterior que da la propia fuente; año siguiente: frente a la previsión del año en curso.
+    Formato: [media, mínimo, máximo, analistas, crecimiento calculado o None, ventas del año anterior o None]."""
+    out = {}
+    for p, x in v.items():
+        avg, lo, hi, n, _g_yahoo, prev = (list(x) + [None] * 6)[:6]
+        base = (v.get("0y") or [None])[0] if p == "+1y" else prev
+        g = round(avg / base - 1, 4) if avg and base and base > 0 else None
+        out[p] = [avg, lo, hi, n, g, prev]
+    return out
+
+
 def avisos_objetivo(o, precio):
     """Reglas fijas de la fase 17 sobre el precio objetivo. Devuelve lista de avisos; «roto» o «dudoso» = no se usa."""
     av = []
@@ -94,7 +108,7 @@ def leer(sym, yf):
     precio = num(pt.get("current") or info.get("currentPrice") or info.get("regularMarketPrice"))
     r = {"f": TODAY.isoformat(), "precio_ref": precio, "mon": info.get("currency"), "mon_bpa": info.get("financialCurrency")}
     r["bpa"] = tabla(t.earnings_estimate, ["avg", "low", "high", "numberOfAnalysts", "growth"])
-    r["ventas"] = tabla(t.revenue_estimate, ["avg", "low", "high", "numberOfAnalysts", "growth"], nd=0)
+    r["ventas"] = crec_ventas(tabla(t.revenue_estimate, ["avg", "low", "high", "numberOfAnalysts", "growth", "yearAgoRevenue"], nd=0))
     tr, rv = t.eps_trend, t.eps_revisions
     rev = {}
     for p, v in tabla(tr, ["current", "30daysAgo", "90daysAgo"]).items():

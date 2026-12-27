@@ -1091,6 +1091,41 @@ def conclusion_f22(pg, base):
     check("22: la conclusión se calcula en todos los valores sin error", len(r["err"]) <= 0.005 * max(r["n"], 1), "; ".join(r["err"][:3]))
 
 
+def datos_f23(pg, base):
+    """Fase 23: crecimiento de ventas previstas calculado (en todo el universo, nunca el campo roto de Yahoo); recuento completo
+    de criterios; titular coherente; números con coma decimal en el informe; un solo precio de referencia."""
+    import re as _re
+    for sym in ("TER", "AVGO", "JPM", "SAN.MC", "ASML.AS"):
+        pg.goto(base + "#/empresa/" + sym)
+        try:
+            pg.wait_for_selector("#view .dc #fhz", timeout=60000)
+        except Exception:  # noqa: BLE001
+            check(f"23 {sym}: informe cargado", False, "no carga"); continue
+        pg.wait_for_timeout(4000)
+        d = pg.evaluate("""() => { document.querySelectorAll('#view .dc details').forEach((x) => x.open = true);
+            const k = document.querySelector('#view .dc')?.cloneNode(true); k?.querySelector('#fcat')?.remove();   /* titulares: texto de la fuente */
+            document.body.appendChild(k); const t = k?.innerText || ''; k?.remove();
+            return { t, cab: document.querySelector('#view .dc .dc-v .hint')?.innerText || '' }; }""")
+        malos = [m.group(0) for m in _re.finditer(r"(?<![\w.,/])\d+\.\d{1,2}(?![\d\w])", d["t"])]
+        check(f"23 {sym}: números con coma decimal en todo el informe", not malos, ", ".join(malos[:5]))
+        check(f"23 {sym}: recuento completo de criterios en la cabecera", all(k in d["cab"] for k in (" bien", "neutro", "a vigilar", " mal", "sin dato")), d["cab"][-90:])
+        check(f"23 {sym}: no dice «el beneficio crece menos» si crece más", "beneficio crece menos que las ventas" not in d["t"] or sym != "TER", "")
+    r = pg.evaluate("""async () => {
+        const U = SCRUni(), enc = (s) => encodeURIComponent(s.replace('/', '_')), j = (u) => fetch(u).then((x) => x.ok ? x.json() : null).catch(() => null);
+        const out = { n: 0, con: 0, raros: [], fuentes: {} };
+        for (let i = 0; i < U.length; i += 40) await Promise.all(U.slice(i, i + 40).map(async (r) => {
+            const m = await j('data/m/' + enc(r.sym) + '.json'); if (!m || !m.ventas) return;
+            const d = await j('data/t/' + enc(r.sym) + '.json') || {};
+            const sec = d.sec || {}, c = { q: (sec.q || []).filter((x) => x[2] != null), fy: sec.fy || [], d };
+            const g = window.SCRCrecVentas(m, c); out.n++;
+            for (const p of ['0q', '0y', '+1y']) { const x = g[p]; if (!x) continue; out.con++; const k = x.src.split(',')[0]; out.fuentes[k] = (out.fuentes[k] || 0) + 1;
+                if (!(x.g > -90 && x.g < 500)) out.raros.push(`${r.sym} ${p} ${x.g.toFixed(0)} % (${x.src})`); }
+        }));
+        return out; }""")
+    print(f"     VENTAS PREVISTAS 23 · {r['n']} valores con consenso · {r['con']} crecimientos calculados · bases {r['fuentes']} · fuera de −90/+500 %: {len(r['raros'])} {r['raros'][:5]}", flush=True)
+    check("23: crecimientos de ventas previstas calculados y en rango en todo el universo", r["con"] > 0 and len(r["raros"]) <= 0.01 * max(r["con"], 1), "; ".join(r["raros"][:3]))
+
+
 def europa_f13(pg, base):
     """Fase 13: un valor europeo con cuentas ESEF muestra la tabla y su historia de múltiplos anual."""
     pg.goto(base + "#/hoy")
@@ -1214,7 +1249,7 @@ def main():
         errs = []
         where = ["inicio"]
         pg.on("pageerror", lambda e: errs.append(f"{where[0]}: {e}"))
-        for fn in (fichas, navegacion, movil, fase2, tanda2, fase5, fase6, fase7, fase9, diseno1, diseno3, ranking, grafico, riesgo, geopolitica, escenarios, r1, r2, r3, r4, radar, contagio, ra4, fuentes, interfaz_f4, interfaz_f5, riesgo_f6, anchos, cartera_n, multiplos_f9, robustez_f10, area_vieja, europa_f13, informe_15a, stress_f16, mercado_f17, opciones_f18, lectura_f19, valoracion_f20, murphy_f21, conclusion_f22):
+        for fn in (fichas, navegacion, movil, fase2, tanda2, fase5, fase6, fase7, fase9, diseno1, diseno3, ranking, grafico, riesgo, geopolitica, escenarios, r1, r2, r3, r4, radar, contagio, ra4, fuentes, interfaz_f4, interfaz_f5, riesgo_f6, anchos, cartera_n, multiplos_f9, robustez_f10, area_vieja, europa_f13, informe_15a, stress_f16, mercado_f17, opciones_f18, lectura_f19, valoracion_f20, murphy_f21, conclusion_f22, datos_f23):
             try:
                 fn(pg, base)
             except Exception as e:  # noqa: BLE001

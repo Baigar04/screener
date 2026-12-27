@@ -474,6 +474,7 @@ function reading(c) {
       txt.push(`Los ingresos del ${qLabel(L)} ${g >= 0 ? "crecen" : "caen"} un ${nf(Math.abs(g), 1)} % interanual${rank}.`);
       ev.push(`Ingresos ${sgn(g, 1)} % interanual en el ${qLabel(L)}${rank ? rank.replace(", el", "; el") : ""}.|${L[Q.forma] || "10-Q"}`);
       M.g = g; M.gs = gs;
+      M.gNet = j >= 0 && q[j][Q.bn] > 0 && L[Q.bn] != null ? chg(L[Q.bn], q[j][Q.bn]) : null;   /* 23: beneficio neto interanual, para no decir lo contrario de lo que pasa */
     }
     const mb = q.slice(-4).map((x) => mg(x[Q.bruto], x[Q.v])), mn = q.slice(-4).map((x) => mg(x[Q.bn], x[Q.v]));
     if (mb[3] != null && mb[0] != null) { const d = mb[3] - mb[0]; M.mbD = d; M.mb = mb[3];
@@ -482,7 +483,7 @@ function reading(c) {
       const e = 0.15, down2 = mn[3] < mn[2] - e && mn[2] < mn[1] - e, up2 = mn[3] > mn[2] + e && mn[2] > mn[1] + e;
       const flat = Math.abs(mn[3] - mn[2]) <= e;
       txt.push(flat ? `El margen neto se mantiene en torno al ${nf(mn[3], 1)} %.`
-        : `El margen neto ${down2 ? "baja por segundo trimestre consecutivo" : up2 ? "sube por segundo trimestre consecutivo" : mn[3] < mn[2] ? "baja" : "sube"}, de ${nf(mn[2], 1)} % a ${nf(mn[3], 1)} %${down2 && g > 0 ? ": el beneficio crece menos que las ventas" : ""}.`);
+        : `El margen neto ${down2 ? "baja por segundo trimestre consecutivo" : up2 ? "sube por segundo trimestre consecutivo" : mn[3] < mn[2] ? "baja" : "sube"}, de ${nf(mn[2], 1)} % a ${nf(mn[3], 1)} %${down2 && M.gNet != null && g != null && M.gNet < g ? ": el beneficio crece menos que las ventas" : down2 && M.gNet != null && g != null ? `, aunque el beneficio interanual crece más que las ventas (${sgn(M.gNet, 0)} % frente a ${sgn(g, 0)} %)` : ""}.`);
       M.down2 = down2; M.up2 = up2; M.mn = [mn[2], mn[3]];
       if (down2) todo.push("Por qué cae el margen neto (impuestos, costes, mezcla de producto).");
     }
@@ -523,7 +524,7 @@ function reading(c) {
   if (M.g != null && M.mbD != null && M.g > 5 && Math.abs(M.mbD) < 1) interp.push("El crecimiento lo sostiene el volumen, no el precio: el margen bruto no se mueve.");
   if (M.mbD != null && M.mbD >= 1) interp.push("Gana poder de precios o mejora la mezcla: el margen bruto sube.");
   if (M.mbD != null && M.mbD <= -1) contra.push(`El margen bruto cae ${nf(Math.abs(M.mbD), 1)} puntos en cuatro trimestres.`);
-  if (M.down2 && M.g > 0) contra.push(`El margen neto baja dos trimestres seguidos (${nf(M.mn[0], 1)} % → ${nf(M.mn[1], 1)} %): el beneficio crece menos que las ventas.`);
+  if (M.down2) contra.push(`El margen neto baja dos trimestres seguidos (${nf(M.mn[0], 1)} % → ${nf(M.mn[1], 1)} %)${M.gNet != null && M.g != null && M.gNet < M.g ? ": el beneficio crece menos que las ventas" : ""}.`);
   if (M.up2) interp.push("El margen neto sube dos trimestres seguidos: apalancamiento operativo.");
   const QM = quality(c).M;
   if (QM.acr != null && QM.acr > 7) contra.push(`Devengos altos (${nf(QM.acr, 1)} % de los activos): buena parte del beneficio no se cobra en caja.`);
@@ -549,7 +550,7 @@ function reading(c) {
   const mbTxt = M.mbD != null && Math.abs(M.mbD) < 1 ? " con margen bruto estable" : M.mbD >= 1 ? " con margen bruto al alza" : M.mbD <= -1 ? " con margen bruto a la baja" : "";
   if (M.g != null) hp.push(`${Math.abs(M.g) < 0.5 ? "Ventas estables" : `Ventas ${M.g > 0 ? "+" : "−"}${nf(Math.abs(M.g), 0)} %`}${mbTxt}`);
   else if (mbTxt) hp.push("Margen bruto" + mbTxt.replace(" con margen bruto", ""));
-  if (M.down2) hp.push("el beneficio crece menos que las ventas");
+  if (M.down2) hp.push(M.gNet != null && M.g != null && M.gNet < M.g ? "el beneficio crece menos que las ventas" : "el margen neto baja dos trimestres seguidos");
   else if (M.cr != null && M.cr < 0.8) hp.push("la caja no acompaña al beneficio");
   if (v && v.n_compras > v.n_ventas) hp.push("los directivos compran");
   if (pv != null && Math.abs(pv) >= 15) hp.push(`cotiza un ${nf(Math.abs(pv), 0)} % ${pv > 0 ? "por encima" : "por debajo"} de su sector`);
@@ -706,7 +707,7 @@ function secInvest(c) {
 const PILLV = { Favorable: "ok", Vigilar: "te", Desfavorable: "ko" };
 function informeVeredicto(c, X) {
   const { r } = c, pts = [], why = [];
-  const add = (v, t) => { pts.push(v); why.push(`${v > 0 ? "+" : v < 0 ? "−" : "±"}${Math.abs(v)} ${t}`); };
+  const add = (v, t) => { pts.push(v); why.push(`${v > 0 ? "+" : v < 0 ? "−" : "±"}${nf(Math.abs(v), Number.isInteger(v) ? 0 : 1)} ${t}`); };   /* 23: coma decimal */
   if (r.score != null) { if (r.score >= 70) add(1, `nota ${r.score}`); else if (r.score <= 40) add(-1, `nota ${r.score}`); }
   if (r.veredicto === "Alcista") add(1, "técnico alcista"); else if (r.veredicto === "Bajista") add(-1, "técnico bajista");
   if (X.bal === "Rompe") add(-1, "balance rompe con beneficio −30 %"); else if (X.bal === "Tensión") add(-0.5, "balance en tensión");
@@ -953,10 +954,10 @@ function lecEvento(x) {
   } else if (x.opc === null) t += " Sin cadena de opciones fiable para este evento.";
   return t;
 }
-function lecMercado(m, nos12, cur) {
+function lecMercado(m, nos12, cur, P0 = null) {   /* 23: P0 = el único precio de referencia del informe (cierre de los datos) */
   /* m: datos del mercado (data/m) o null; nos12: nuestro valor a 12 meses */
   if (!m) return `${LB("Sin datos del mercado")} para este valor todavía.`;
-  const o = m.obj || {}, P = m.precio_ref, p = [];
+  const o = m.obj || {}, P = P0 || m.precio_ref, p = [];
   if (o.media == null) p.push(`${LB("Ningún analista")} publica precio objetivo en la fuente.`);
   else if (!o.usable) p.push(`El objetivo medio de la fuente ${LB("no es fiable", "warn")} (${esc((o.avisos || [])[0] || "aviso")}): no se compara.`);
   else {
@@ -989,6 +990,33 @@ function lecDescomp(R, cur) {
   return `La diferencia de ${LB(`${sgn(R.D, 2)} ${cur}`)} entre el objetivo y nuestro valor a 12 meses se reparte así: ${p[0]}; ${p[1]}; y ${p[2]}.`;
 }
 window.SCRLectura = { lecTecnico, lecMurphy, tabMurphy, lecLista, lecValor, lecRiesgo, lecEvento, lecMercado, descomp, lecDescomp };
+/* ---------- 23 · crecimiento de las ventas previstas, calculado por nosotros ----------
+   El campo «growth» de Yahoo llega roto en ventas (TER, 16-dic: 0 % y +100 % en vez de +21 % y +64 %). Base, por orden:
+   1) EE. UU.: ventas reales de la SEC del mismo periodo del año anterior (trimestre que cierra unos 365 días antes del
+   trimestre previsto; año = último 10-K); 2) ventas del año anterior que da la propia fuente (lecturas desde el 27-dic);
+   3) solo el año siguiente: frente a la previsión del año en curso. Nunca el campo de Yahoo. */
+function crecVentas(m, c) {
+  const V = m?.ventas || {}, out = {};
+  const av = (p) => (V[p] && V[p][0] > 0 ? V[p][0] : null);
+  const q = c?.q || [], L = q.length ? q[q.length - 1] : null;
+  const dq = (k) => {   /* trimestre previsto k (1 = el siguiente al último publicado): el que cerró un año antes */
+    if (!L) return null;
+    const t = new Date(L[Q.fin] + "T00:00:00Z").getTime() + k * 91 * 864e5 - 365 * 864e5;
+    const x = q.find((r) => Math.abs(new Date(r[Q.fin] + "T00:00:00Z").getTime() - t) <= 20 * 864e5 && r[Q.v] > 0);
+    return x ? [x[Q.v], `SEC, ${qLabel(x)}`] : null;
+  };
+  const fy = c?.fy?.length ? c.fy[c.fy.length - 1] : null;
+  const base = {
+    "0q": dq(1) || (V["0q"]?.[5] > 0 ? [V["0q"][5], "fuente, mismo trimestre del año anterior"] : null),
+    "+1q": dq(2) || (V["+1q"]?.[5] > 0 ? [V["+1q"][5], "fuente, mismo trimestre del año anterior"] : null),
+    "0y": fy && fy[FY.v] > 0 ? [fy[FY.v], `SEC, ejercicio ${fy[FY.fin].slice(0, 4)}`] : V["0y"]?.[5] > 0 ? [V["0y"][5], "fuente, año anterior"] : null,
+    "+1y": av("0y") ? [av("0y"), "previsión del año en curso"] : null,
+  };
+  /* si la SEC y la fuente no hablan del mismo año (más de un 10 % de diferencia), manda la fuente: es su mismo periodo */
+  if (base["0y"] && /^SEC/.test(base["0y"][1]) && V["0y"]?.[5] > 0 && Math.abs(base["0y"][0] / V["0y"][5] - 1) > 0.1) base["0y"] = [V["0y"][5], "fuente, año anterior (la SEC no coincide con su periodo)"];
+  for (const p of ["0q", "+1q", "0y", "+1y"]) { const a = av(p), b = base[p]; out[p] = a && b ? { g: (a / b[0] - 1) * 100, base: b[0], src: b[1] } : null; }
+  return out;
+}
 /* ---------- 22 · Conclusión por horizonte y señales (reglas en claude/conclusion-f22-reglas.md) ----------
    hechosHz junta los datos ya calculados (17, 18, 20, 21, directivos, smart money, etiqueta); conclusionHz los convierte en
    frases y lecturas; contradiccionesHz vuelve a calcular cada lectura por su cuenta y comprueba que ninguna frase contradice
@@ -997,7 +1025,8 @@ function hechosHz({ r, E, mur, B, m, ev, ins, insOk = true, insErr = false, sm, 
   const P = r?.precio || null, b = E && !E.na ? E.S[1] : null;
   const n12 = b?.px > 0 && E.k != null && P ? b.px * (1 + E.k / 100) : null;
   const o = m?.obj || {}, vivo = m && m.f && Math.round((Date.now() - new Date(m.f + "T00:00:00Z")) / 864e5) <= MK_CADUCA;
-  const obj = vivo && o.media != null && o.usable && m.precio_ref ? { media: o.media, up: (o.media / m.precio_ref - 1) * 100 } : null;
+  const Pr = P || m?.precio_ref;   /* 23: el mismo precio de referencia que el resto del informe */
+  const obj = vivo && o.media != null && o.usable && Pr ? { media: o.media, up: (o.media / Pr - 1) * 100 } : null;
   const dias = ev?.fecha ? daysTo(ev.fecha) : null;
   const mov = ev?.opc?.fiable ? ev.opc.mov : null, hab = ev?.nReac >= 4 && ev?.habitual ? ev.habitual : null;
   return {
@@ -1112,6 +1141,7 @@ function entradasHz(r, d, m, o) {
     ev: { fecha: o?.fiable ? o.fecha_res : r.resultados || null, opc: o?.fiable ? o : null, nReac: 0, habitual: null },
     ins: window.SCRSmart?.ins?.()?.por_valor?.[r.sym] || null, insOk: !!window.SCRSmart?.ins?.(), sm: { p: window.SCRFactors?.(r.sym)?.smart ?? null, n: r.n_smart ?? 0, cong: r.n_cong ?? 0 }, VD: b.VD, cur };
 }
+window.SCRCrecVentas = crecVentas;
 window.SCRConclusion = { hechosHz, conclusionHz, contradiccionesHz, entradasHz, reacciones: (d) => reacciones(d), mediana: (a) => mediana(a) };
 /* Resumen del bloque 1: una cláusula corta por bloque; mercado y evento se completan al cargar (#flec-mkt, #flec-evt) */
 function lecResValor(E, cur) {
@@ -1120,8 +1150,8 @@ function lecResValor(E, cur) {
   if (!(b.px > 0)) return `valoración por flujo de caja ${LB("negativa", "neg")} (el método mide mal este valor)`;
   return `según sus cuentas vale ${LB(`${nf(b.px, 2)} ${cur} hoy (${sgn(b.up, 0)} %)`, b.up >= 15 ? "pos" : b.up <= -15 ? "neg" : "")}`;
 }
-function lecResMercado(m, nos12) {
-  const o = m?.obj || {}, P = m?.precio_ref;
+function lecResMercado(m, nos12, P0 = null) {
+  const o = m?.obj || {}, P = P0 || m?.precio_ref;
   if (!m || o.media == null || !o.usable || !P) return "";
   const ua = (o.media / P - 1) * 100;
   return nos12 > 0 ? `; los analistas ven ${LB(o.media > nos12 ? "más" : "menos")} recorrido que nosotros (objetivo ${LB(`${sgn(ua, 0)} %`, ua >= 0 ? "pos" : "neg")} a 12 meses)` : `; objetivo de los analistas ${LB(`${sgn(ua, 0)} %`, ua >= 0 ? "pos" : "neg")} a 12 meses`;
@@ -1265,7 +1295,7 @@ function decision(c, o) {
   return `<div class="inf dc">
     <div class="inf-print">Informe del valor · ${esc(r.nombre || r.sym)} (${esc(r.sym)}) · ${hoy} · datos al cierre del ${fd ? fmtDate(fd) : "—"} · Screener de Borja (baigar04.github.io/screener). Reglas fijas, no recomendaciones; no es asesoramiento financiero.</div>
     <div class="inf-verd dc-v"><span class="ui-pill ${PILLV[o.VD.label]}" data-tip="${esc(`Lectura por reglas: ${o.VD.why.join(" · ") || "sin señales fuertes"}`)}">${o.VD.label}</span>
-      <div><div class="inf-verd-t">${esc(informeFrase(c, o.X))}</div><div class="hint">${esc(r.nombre || r.sym)} · ${nf(r.precio, 2)} ${cur} · datos al cierre del ${fd ? fmtDate(fd) : "—"} · ${n("bien")} bien · ${n("ojo") + n("mal")} a vigilar · ${n("sd")} sin dato</div></div>
+      <div><div class="inf-verd-t">${esc(informeFrase(c, o.X))}</div><div class="hint">${esc(r.nombre || r.sym)} · ${nf(r.precio, 2)} ${cur} · datos al cierre del ${fd ? fmtDate(fd) : "—"} · ${n("bien")} bien · ${n("neutro")} ${n("neutro") === 1 ? "neutro" : "neutros"} · ${n("ojo")} a vigilar · ${n("mal")} mal · ${n("sd")} sin dato</div></div>
       <button class="icon-btn" data-infpdf="${esc(r.sym)}" title="Abre el diálogo de impresión: elige «Guardar como PDF»">Descargar PDF</button></div>
     ${blk("1", "Conclusión", `${lecP(lecResumen({ label: o.VD.label, cls: o.VD.label === "Favorable" ? "pos" : neg ? "neg" : "warn", valor: lecResValor(E, cur), w: wR, B: o.B, T: TR, tec: r.veredicto }))}
       <div id="fhz">${htmlHz(conclusionHz(HZ.F))}</div>
@@ -1327,21 +1357,22 @@ async function mountMercado(sym) {
   let dsc = "";
   const VE = window.SCRValorE;
   if (vivo && VE && VE.sym === sym && m.obj?.usable && nos12) {
-    const E = VE.E, g = (p) => (m.ventas?.[p]?.[4] != null ? m.ventas[p][4] * 100 : null), g0 = g("0y"), g1 = g("+1y");
+    const CV = crecVentas(m, ctx(sym)), E = VE.E, g = (p) => CV[p]?.g ?? null, g0 = g("0y"), g1 = g("+1y");   /* 23: calculado, no el campo de Yahoo */
     const R = descomp({ obj: m.obj.media, nos12, k: E.k, base: E.S[1].px, pxSin: E.sbc?.px_sin ?? null, pxCons: E.consenso ? E.consenso(g0, g1) : null });
     dsc = R ? ` ${lecDescomp(R, el.dataset.cur || "")}` : " Sin crecimiento de ventas del consenso para los próximos 2 años: no se descompone la diferencia.";
   }
-  if (lecEl) lecEl.innerHTML = lecP(vivo ? lecMercado(m, nos12, el.dataset.cur || "") + dsc : m ? `Datos del mercado ${LB("caducados", "warn")} (del ${fmtDate(m.f)}): no se usan.` : lecMercado(null));
-  if (resEl) resEl.innerHTML = vivo ? lecResMercado(m, nos12) : "";
+  if (lecEl) lecEl.innerHTML = lecP(vivo ? lecMercado(m, nos12, el.dataset.cur || "", row(sym)?.precio || null) + dsc : m ? `Datos del mercado ${LB("caducados", "warn")} (del ${fmtDate(m.f)}): no se usan.` : lecMercado(null));
+  if (resEl) resEl.innerHTML = vivo ? lecResMercado(m, nos12, row(sym)?.precio || null) : "";
   if (!m) { el.innerHTML = '<div class="hint">Sin datos del mercado para este valor todavía (se renuevan por turnos: todo el universo cada pocos días).</div>'; return; }
   if (edad > MK_CADUCA) { el.innerHTML = `<div class="hint">Datos del mercado caducados (del ${fmtDate(m.f)}): no se muestran.</div>`; return; }
   const cb = esc(m.mon_bpa || m.mon || ""), cp = esc(m.mon === "GBp" ? "p" : m.mon || "");
   const per = { "0q": "Trimestre actual", "+1q": "Trimestre siguiente", "0y": "Año fiscal actual", "+1y": "Año fiscal siguiente" };
   const filasB = Object.keys(per).filter((p) => m.bpa?.[p]).map((p) => { const [a, lo, hi, n, g] = m.bpa[p], rv = m.rev?.[p] || {};
     return `<tr><td>${per[p]}</td><td class="num">${nf(a, 2)}</td><td class="num">${nf(lo, 2)} – ${nf(hi, 2)}</td><td class="num">${n ?? "—"}</td><td class="num">${mkPct(g != null ? g * 100 : null, 0)}</td><td class="num">${mkPct(rv.r30)}</td><td class="num">${mkPct(rv.r90)}</td><td class="num">${rv.sube30 != null ? `↑${rv.sube30} ↓${rv.baja30}` : "—"}</td></tr>`; }).join("");
-  const filasV = ["0q", "0y"].filter((p) => m.ventas?.[p]).map((p) => { const [a, , , n, g] = m.ventas[p];
-    return `<tr><td>Ventas · ${per[p].toLowerCase()}</td><td class="num">${mkMoney(a, cb)}</td><td class="num">${mkPct(g != null ? g * 100 : null, 0)}</td><td class="num">${n ?? "—"}</td></tr>`; }).join("");
-  const o = m.obj || {}, P = m.precio_ref, rep = o.reparto, totR = rep ? rep.reduce((a, b) => a + (b || 0), 0) : 0;
+  const CVt = crecVentas(m, ctx(sym));
+  const filasV = ["0q", "+1q", "0y", "+1y"].filter((p) => m.ventas?.[p]).map((p) => { const [a, , , n] = m.ventas[p], x = CVt[p];
+    return `<tr><td>Ventas · ${per[p].toLowerCase()}</td><td class="num">${mkMoney(a, cb)}</td><td class="num" title="${x ? esc(`frente a ${x.src}`) : ""}">${x ? mkPct(x.g, 1) : "—"}</td><td class="num">${n ?? "—"}</td><td class="hint">${x ? esc(`frente a ${x.src}`) : "sin base comparable"}</td></tr>`; }).join("");
+  const o = m.obj || {}, P = row(sym)?.precio || m.precio_ref, rep = o.reparto, totR = rep ? rep.reduce((a, b) => a + (b || 0), 0) : 0;
   const objTxt = o.media == null ? "Sin precio objetivo publicado" : `<span class="${o.usable ? "" : "mk-tach"}">Objetivo medio <b>${nf(o.media, 2)} ${cp}</b>${P ? ` (${mkPct((o.media / P - 1) * 100, 0)} sobre ${nf(P, 2)})` : ""} · mediana ${nf(o.mediana, 2)} · rango ${nf(o.min, 2)} – ${nf(o.max, 2)}${o.n ? ` · ${o.n} analistas` : ""}</span>`;
   const repTxt = totR ? `Recomendaciones (${totR}): ${["compra fuerte", "compra", "mantener", "venta", "venta fuerte"].map((t, i) => rep[i] ? `${rep[i]} ${t}` : "").filter(Boolean).join(" · ")}${o.rec_media ? ` · media ${nf(o.rec_media, 2)} (1 = compra fuerte, 5 = venta fuerte)` : ""}` : "";
   const avO = (o.avisos || []).map((a) => `<div class="mk-av">⚠ ${esc(a)}</div>`).join("");
@@ -1353,7 +1384,7 @@ async function mountMercado(sym) {
   el.innerHTML = `<div class="hint mk-src">Fuente: ${esc(m.fuente || "Yahoo")} · datos del ${fmtDate(m.f)} · todo es <b>estimado (consenso)</b> salvo las sorpresas, que son observadas${m.mon_bpa && m.mon && m.mon_bpa !== m.mon && !(m.mon === "GBp" && m.mon_bpa === "GBP") ? ` · el BPA está en ${cb} y la cotización en ${cp}` : ""}</div>
     <div class="mk-obj">${objTxt}${avO}<div class="hint">${repTxt}</div></div>
     ${filasB ? `<div class="rsk-scroll"><table class="ft inf-t"><thead><tr><th>BPA esperado</th><th class="num">Media</th><th class="num">Rango</th><th class="num">Analistas</th><th class="num">Crec.</th><th class="num">Revisión 30 d</th><th class="num">90 d</th><th class="num">Revisiones 30 d</th></tr></thead><tbody>${filasB}</tbody></table></div>` : '<div class="hint">Sin consenso de BPA.</div>'}
-    ${filasV ? `<table class="ft inf-t"><thead><tr><th>Ventas esperadas</th><th class="num">Media</th><th class="num">Crec.</th><th class="num">Analistas</th></tr></thead><tbody>${filasV}</tbody></table>` : ""}
+    ${filasV ? `<table class="ft inf-t"><thead><tr><th>Ventas esperadas</th><th class="num">Media</th><th class="num">Crec.</th><th class="num">Analistas</th><th>Crecimiento frente a</th></tr></thead><tbody>${filasV}</tbody></table>` : ""}
     <div class="apu-s" style="margin-top:8px">Cambios de los bancos · 90 días</div>
     ${camb ? `<div class="rsk-scroll"><table class="ft inf-t"><tbody>${camb}</tbody></table></div>` : `<div class="hint">${m.tiene?.cambios ? "Ningún cambio en los últimos 90 días." : "La fuente no da cambios de bancos para este valor (solo los tiene en EE. UU.)."}</div>`}${retraso}
     ${sor ? `<div class="hint" style="margin-top:6px"><b>Sorpresas de BPA (observadas):</b> ${sor}</div>` : ""}`;

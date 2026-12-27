@@ -773,6 +773,22 @@ def _rss(url):
     return out
 
 
+NEWS_GENERICAS = {"inc", "corp", "corporation", "company", "co", "ltd", "limited", "plc", "group", "holdings", "holding", "the", "and",
+                  "sa", "s.a.", "nv", "n.v.", "ag", "se", "spa", "s.p.a.", "asa", "ab", "oyj", "class", "technologies", "international",
+                  "industries", "systems", "global", "financial", "banco", "bank", "energy", "american", "national", "first"}
+
+
+def de_la_empresa(item, sym, name):
+    """Fase 23: un titular solo se queda si habla de la propia empresa (su nombre distintivo o su ticker). El RSS de Yahoo
+    por ticker trae noticias de otras empresas (TER, 16-dic: un titular de Universal Display)."""
+    texto = " ".join(str(x) for x in (item[2], item[5] if len(item) > 5 else "")).lower()
+    base = sym.split(".")[0].upper()
+    if len(base) >= 3 and re.search(rf"(?<![A-Za-z]){re.escape(base)}(?![A-Za-z])", " ".join(str(x) for x in (item[2], item[5] if len(item) > 5 else ""))):
+        return True
+    palabras = [w for w in re.findall(r"[a-záéíóúüñ0-9&'.-]+", (name or "").lower()) if w.strip(".") not in NEWS_GENERICAS and len(w.strip(".")) >= 4]
+    return any(re.search(rf"(?<![a-z]){re.escape(w.strip('.'))}", texto) for w in palabras[:2]) if palabras else True
+
+
 def news_items(sym, name=None):
     """Titulares recientes (Yahoo Finance RSS; si hay pocos, Google Noticias por nombre), clasificados por palabras clave."""
     import urllib.parse
@@ -793,7 +809,7 @@ def news_items(sym, name=None):
         low = title.lower()
         cat = next((k for k, rx in NEWS_CAT if re.search(rx, low)), "otras")
         out.append([d, cat, title[:220], link, prov] + ([desc] if desc else []))   # resumen que publica la propia fuente en su RSS
-    return out
+    return [x for x in out if de_la_empresa(x, sym, name)]
 
 
 def _pct(v):
@@ -1026,7 +1042,12 @@ def main():
             if k < 3:
                 log("noticias", sym_, e)
         time.sleep(0.08)
-    log("Noticias: valores con titulares", sum(1 for v in ncache.values() if v))
+    quitadas = 0   # 23: también la caché: fuera los titulares de otras empresas que ya estaban guardados
+    for sym_ in list(ncache):
+        antes = len(ncache[sym_])
+        ncache[sym_] = [x for x in ncache[sym_] if de_la_empresa(x, sym_, (cache.get(sym_) or {}).get("nombre"))]
+        quitadas += antes - len(ncache[sym_])
+    log("Noticias: valores con titulares", sum(1 for v in ncache.values() if v), "· titulares de otras empresas quitados:", quitadas)
     day = NOW.toordinal()
     new = [s for s in syms if s not in cache]
     ev = [s for s in syms if s in cache and resultados_pendientes(cache[s], NOW.date())]   # R0: refresco por evento
