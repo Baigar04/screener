@@ -1,5 +1,5 @@
 {
- "generado": "2026-12-27T16:33:54+00:00",
+ "generado": "2026-12-27T18:15:37+00:00",
  "ficheros": {
   "macro.json": {
    "estado": "ok",
@@ -7,7 +7,7 @@
   },
   "universe.json": {
    "estado": "ok",
-   "detalle": "4302 valores · 4288/4294 precios al día · Murphy 4209/4302 lecturas cuadran con sus velas"
+   "detalle": "4301 valores · 4287/4293 precios al día · Murphy 4208/4301 lecturas cuadran con sus velas"
   },
   "sectors.json": {
    "estado": "ok",
@@ -15,7 +15,7 @@
   },
   "score.json": {
    "estado": "ok",
-   "detalle": "4302 valores puntuados"
+   "detalle": "4301 valores puntuados"
   },
   "score_hist.json": {
    "estado": "ok",
@@ -59,7 +59,7 @@
   },
   "red.json": {
    "estado": "ok",
-   "detalle": "9 enlaces · 675 10-K leídos · pendientes 0"
+   "detalle": "9 enlaces · 674 10-K leídos · pendientes 0"
   },
   "fuentes.json": {
    "estado": "ok",
@@ -96,7 +96,7 @@
   },
   "news_cache.json": {
    "estado": "ok",
-   "detalle": "4450 entradas"
+   "detalle": "4453 entradas"
   },
   "sec_cache.json": {
    "estado": "ok",
