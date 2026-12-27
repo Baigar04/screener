@@ -93,6 +93,7 @@ const SEC_NAMES = { "Technology": "Tecnología", "Financial Services": "Servicio
   "Consumer Defensive": "Consumo defensivo", "Industrials": "Industria", "Energy": "Energía", "Utilities": "Utilities", "Real Estate": "Inmobiliario",
   "Basic Materials": "Materiales básicos", "Communication Services": "Comunicaciones", "Financials": "Financiero" };
 const sn = (s) => SEC_NAMES[s] || s || "—";
+window.SCRSector = sn;   /* 27: nombre del sector en español para el PDF */
 const isW = (s) => E.watch.includes(s);
 function logo(r, big) {
   const hue = [...r.sym].reduce((a, c) => a + c.charCodeAt(0), 0) * 37 % 360;

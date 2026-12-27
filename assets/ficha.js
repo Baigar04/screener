@@ -1260,7 +1260,7 @@ function entradasHz(r, d, m, o) {
     ins: window.SCRSmart?.ins?.()?.por_valor?.[r.sym] || null, insOk: !!window.SCRSmart?.ins?.(), sm: { p: window.SCRFactors?.(r.sym)?.smart ?? null, n: r.n_smart ?? 0, cong: r.n_cong ?? 0 }, VD: b.VD, cur };
 }
 window.SCRCrecVentas = crecVentas;
-window.SCRConclusion = { hechosHz, conclusionHz, contradiccionesHz, motorDecision, contradiccionesDec, mapaNatenberg, contradiccionesNat, entradasHz, reacciones: (d) => reacciones(d), mediana: (a) => mediana(a) };
+window.SCRConclusion = { HZ, crecVentas, qLabel, hechosHz, conclusionHz, contradiccionesHz, motorDecision, contradiccionesDec, mapaNatenberg, contradiccionesNat, entradasHz, reacciones: (d) => reacciones(d), mediana: (a) => mediana(a) };
 /* Resumen del bloque 1: una cláusula corta por bloque; mercado y evento se completan al cargar (#flec-mkt, #flec-evt) */
 function lecResValor(E, cur) {
   if (!E || E.na) return "sin valoración por flujo de caja";
@@ -1414,6 +1414,7 @@ function decision(c, o) {
   /* 19 · lectura rápida: peor escenario y tamaño para las frases de los bloques 1 y 7 */
   const wR = o.rows ? o.rows.filter((x) => x.v != null).sort((a, b) => a.v - b.v)[0] : null;
   const TR = tamano(r, wR?.v ?? null, o.h3);
+  window.SCRPdf = { c, o, cr, TR, wR, E: o.E && !o.E.na ? o.E : null, cur: r.moneda === "GBp" ? "p" : r.moneda || "" };   /* 27: lo que usa el PDF */
   const fuerte = `<section class="fbox"><header><h2>3 fortalezas</h2></header><ul class="inf-ul">${o.favor.slice(0, 3).map(o.li).join("") || '<li class="hint">Sin argumentos con datos suficientes.</li>'}</ul></section>`;
   const debil = `<section class="fbox"><header><h2>3 riesgos</h2></header><ul class="inf-ul">${o.contra.slice(0, 3).map(o.li).join("") || '<li class="hint">Sin riesgos destacados con datos.</li>'}</ul></section>`;
   const blk = (num, title, body, right = "") => `<section class="fbox dc-b"><header><h2><span class="dc-n">${num}</span>${title}</h2>${right ? `<span class="fbox-r">${right}</span>` : ""}</header>${body}</section>`;
@@ -1654,7 +1655,7 @@ document.addEventListener("change", (e) => {
 H.handlers.push((t) => {
   let b;
   if ((b = t.closest("[data-apuesta]"))) { window.SCRDiario?.openForm(b.dataset.apuesta, APU[b.dataset.apuesta] || { tipo: "apuesta", hz: "largo" }); return true; }
-  if ((b = t.closest("[data-infpdf]"))) { informePDF(b.dataset.infpdf); return true; }
+  if ((b = t.closest("[data-infpdf]"))) { if (window.SCRInformePDF && window.SCRPdf?.c?.r?.sym === b.dataset.infpdf) window.SCRInformePDF.imprimir(b.dataset.infpdf); else informePDF(b.dataset.infpdf); return true; }   /* 27: plantilla de 4 páginas */
   return false;
 });
 async function mountCatal(sym) {
