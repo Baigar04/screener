@@ -1184,8 +1184,15 @@ def decision_f25(pg, base):
                 try {
                     const [d, m, o] = await Promise.all([j('data/t/' + enc(r.sym) + '.json'), j('data/m/' + enc(r.sym) + '.json'), j('data/o/' + enc(r.sym) + '.json')]);
                     const I = C.entradasHz(r, { ...(d || {}), m }, m, o);
-                    const F = C.hechosHz(I), Z = C.conclusionHz(F), D = C.motorDecision(F, Z, null), b = C.contradiccionesDec(F, Z, D);
-                    out.n++; out.k[D.k] = (out.k[D.k] || 0) + 1;
+                    if (o && o.fiable) {   /* 26: previsión = movimiento habitual, como en la ficha */
+                        const p = await window.SCRChart.loadPrices(r.sym).catch(() => null);
+                        const R = p ? C.reacciones(p) : [];
+                        I.ev.nReac = R.length; I.ev.habitual = R.length ? C.mediana(R.map((x) => Math.abs(x.v))) : null;
+                    }
+                    const F = C.hechosHz(I), Z = C.conclusionHz(F);
+                    F._nat = C.mapaNatenberg(F, o && o.fiable ? o : null);
+                    const D = C.motorDecision(F, Z, null), b = C.contradiccionesDec(F, Z, D).concat(C.contradiccionesNat(F, F._nat));
+                    out.n++; out.k[D.k] = (out.k[D.k] || 0) + 1; if (F._nat.est) out.k['opciones: ' + F._nat.est] = (out.k['opciones: ' + F._nat.est] || 0) + 1;
                     if (b.length) out.bad.push(r.sym + ': ' + b.join('; '));
                 } catch (e) { out.err.push(r.sym + ': ' + String(e).slice(0, 80)); }
             }));

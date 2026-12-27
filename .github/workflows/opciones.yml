@@ -12,7 +12,12 @@ on:
         description: "Solo estos valores, separados por comas (prueba; no guarda)"
         default: ""
   schedule:
-    - cron: "5 19 * * 1-5"   # 19:05 UTC = 14:05 (invierno) o 15:05 (verano) en Nueva York; antes de la publicación de las 21:45
+    # 26 (27-dic): GitHub lanzaba la de las 19:05 con horas de retraso, ya fuera de sesión, y no se leía nada desde el 15-dic.
+    # Cuatro intentos dentro de la sesión de Nueva York; el primero que lee guarda y los demás de ese día no repiten.
+    - cron: "17 15 * * 1-5"
+    - cron: "47 16 * * 1-5"
+    - cron: "17 18 * * 1-5"
+    - cron: "47 19 * * 1-5"
 permissions:
   contents: write
 concurrency:
@@ -35,15 +40,23 @@ jobs:
           if git fetch -q --depth=1 origin opciones 2>/dev/null; then git --work-tree=opciones checkout FETCH_HEAD -- . 2>/dev/null || true; fi
           for f in opciones_cache.json opciones_registro.json; do [ -f "opciones/$f" ] && cp "opciones/$f" data/ || true; done
           curl -fsSL "https://baigar04.github.io/screener/data/universe.json" -o data/universe.json
+      - name: ¿Ya se leyó hoy? (solo las programadas)
+        id: hoy
+        run: |
+          if [ "${{ github.event_name }}" = "schedule" ] && [ -f opciones/opciones.json ] && python -c "import json,sys,datetime; g=json.load(open('opciones/opciones.json')).get('generado',''); sys.exit(0 if g[:10]==datetime.datetime.utcnow().date().isoformat() else 1)"; then
+            echo "salta=1" >> "$GITHUB_OUTPUT"; echo "Ya hay lectura de hoy: este intento no repite."
+          fi
       - name: Leer la cadena de opciones
+        if: steps.hoy.outputs.salta != '1'
         env:
           OPCIONES_MIN: ${{ inputs.minutos || '30' }}
           OPCIONES_SOLO: ${{ inputs.solo || '' }}
         run: python scripts/fetch_opciones.py
       - name: Validar antes de guardar
+        if: steps.hoy.outputs.salta != '1'
         run: '[ -f data/opciones.json ] && python scripts/validate.py --solo opciones.json || echo "Sin lectura (fuera de sesión)"'
       - name: Guardar en la rama opciones
-        if: (inputs.solo == '' || inputs.solo == null) && hashFiles('data/opciones.json') != ''
+        if: steps.hoy.outputs.salta != '1' && (inputs.solo == '' || inputs.solo == null) && hashFiles('data/opciones.json') != ''
         run: |
           rm -rf opciones/* && mkdir -p opciones/o
           cp data/opciones.json data/opciones_cache.json data/opciones_registro.json opciones/ && (cp data/o/*.json opciones/o/ 2>/dev/null || true)

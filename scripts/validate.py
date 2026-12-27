@@ -577,6 +577,21 @@ def v_mercado(d, prev):
     return f"{c.get('con_dato')} de {c.get('universo')} valores con dato · consenso {c.get('con_consenso')} · objetivo usable {c.get('objetivo_usable')} · {n} ficheros"
 
 
+def v_examen_opciones(d, prev):
+    """Fase 26: examen del eje de volatilidad del mapa de Natenberg. Las cifras salen de sus filas y el aprobado cumple el criterio."""
+    check_generado(d, "examen_opciones.json", max_days=4)
+    F = d.get("filas") or []
+    op = [f["res"] for f in F if f.get("res") is not None]
+    for f in F:
+        k = f.get("k")
+        accion = "vender" if k >= 1.2 else "comprar" if k <= 0.8 else "no operar"
+        check(f.get("accion") == accion, f"examen_opciones: {f.get('sym')} {f.get('fecha')}: acción «{f.get('accion')}» con k {k}")
+    check(d.get("operados") == len(op) or len(F) == 200, "examen_opciones: operados no cuadra con sus filas")
+    if d.get("aprueba"):
+        check(d["operados"] >= 30 and (d.get("media") or 0) > 0 and (d.get("t") or 0) >= 2, "examen_opciones: aprobado sin cumplir el criterio")
+    return f"{d.get('eventos')} eventos · {d.get('operados')} operados · media {d.get('media')} · aprueba {d.get('aprueba')}"
+
+
 def v_opciones(d, prev):
     """Fase 18: opciones del evento (resumen y un fichero por valor con lectura vigente en data/o). Reglas: claude/opciones-f18-reglas.md."""
     check_generado(d, "opciones.json", max_days=4)
@@ -630,6 +645,7 @@ RULES = {
     "esef.json": v_esef,
     "mercado.json": v_mercado,
     "opciones.json": v_opciones,
+    "examen_opciones.json": v_examen_opciones,
     "smart.json": v_smart,
     "lab.json": v_lab,
     "fund_cache.json": v_dict("fund_cache.json"),

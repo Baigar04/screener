@@ -1162,7 +1162,8 @@ function motorDecision(F, C, T) {
   const alt = [
     ["Comprar ahora", F.rr != null ? `recompensa/riesgo ${nf(F.rr, 1)} : 1${F.stop != null ? ` · protección ${nf(F.stop, 2)}` : ""}${F.res != null ? ` · objetivo ${nf(F.res, 2)}` : ""}` : "sin plan medible", k === "compra" ? "Elegida" : "Descartada"],
     ["Comprar en la ruptura", F.res != null ? `cierre > ${nf(F.rompe, 2)} o 2 cierres > ${nf(F.res, 2)}; recalcular el plan` : "sin resistencia en 12 meses", k === "ruptura" ? "Elegida" : F.res != null ? "Condicionada" : "No aplica"],
-    ["Opciones sobre resultados", "cadena fiable (a 30 días o menos de resultados) y mapa de la fase 26", "Pendiente"],
+    (() => { const M = F._nat; if (!M || !M.est) return ["Opciones sobre resultados", M?.motivo || "cadena fiable a 30 días o menos de resultados", "Pendiente"];
+      return ["Opciones sobre resultados", `${M.est} (${M.dir}, volatilidad ${M.vol}, ${nf(M.k, 2)} veces lo habitual): ${M.det}; ${M.riesgo}. Sin ventaja demostrada`, M.est === "No operar" ? "No aplica" : "Alternativa"]; })(),
     ["Vender en corto", "cuenta de efectivo: no permite cortos", "No disponible"],
     ["No operar", "0 de riesgo nuevo", ["viejos", "evento", "nada"].includes(k) ? "Elegida" : "Alternativa"],
   ];
@@ -1188,12 +1189,55 @@ function contradiccionesDec(F, C, D) {
   if (F.ultMin != null && F.P < F.ultMin && !/salir o reducir/.test(D.tengo)) bad.push("cierre bajo el último mínimo y no dice salir");
   return bad;
 }
-function htmlDec(D, cur) {
+/* ---------- 26 · Mapa de Natenberg (ap. D, fig. D-1, p. 454) · reglas en claude/natenberg-f26-reglas.md ----------
+   Volatilidad: lo que pagan las opciones frente a su movimiento habitual (nuestra previsión, p. 453). Dirección: Murphy.
+   Solo estructuras de riesgo definido; vender el subyacente no es posible en una cuenta de efectivo. */
+const NAT = { "bajista|baja": "Vertical bajista a débito", "bajista|moderada": "No operar", "bajista|alta": "Vertical bajista a crédito", "neutral|baja": "Comprar straddle", "neutral|moderada": "No operar", "neutral|alta": "Comprar mariposa en el dinero", "alcista|baja": "Vertical alcista a débito", "alcista|moderada": "Solo la acción", "alcista|alta": "Vertical alcista a crédito" };
+function mapaNatenberg(F, o) {
+  const dir = F.diaria === "alcista" && F.semanal !== "bajista" ? "alcista" : F.diaria === "bajista" && F.semanal !== "alcista" ? "bajista" : "neutral";
+  if (!o || !o.fiable || F.ev.mov == null) return { dir, vol: null, est: null, motivo: "sin cadena de opciones fiable (se lee con resultados a 30 días o menos, solo EE. UU.)" };
+  if (!F.ev.hab) return { dir, vol: null, est: null, motivo: `sin previsión: solo ${F.ev.nReac || 0} reacciones previas (hacen falta 4)` };
+  const k = F.ev.mov / F.ev.hab, vol = k >= 1.2 ? "alta" : k <= 0.8 ? "baja" : "moderada";
+  const P = o.precio || F.P, K = o.strike ?? (o.interp ? (o.interp.k_lo + o.interp.k_hi) / 2 : P), m = F.ev.mov / 100;
+  const up = nf(P * (1 + m), 2), dn = nf(P * (1 - m), 2), atm = nf(K, 2);
+  const det = {
+    "bajista|baja": [`comprar put ${atm}, vender put cerca de ${dn}`, "pérdida máxima: lo pagado"],
+    "bajista|moderada": ["vender el subyacente no es posible en una cuenta de efectivo", "—"],
+    "bajista|alta": [`vender call ${atm}, comprar call cerca de ${up}`, "pérdida máxima: la anchura menos el crédito"],
+    "neutral|baja": [`comprar call y put ${atm}`, "pérdida máxima: lo pagado"],
+    "neutral|moderada": ["sin opinión sobre la volatilidad ni la dirección («irse de vacaciones»)", "—"],
+    "neutral|alta": [`comprar ${dn}, vender 2 × ${atm}, comprar ${up} (calls o puts); equivale a vender una iron butterfly (ap. E)`, "pérdida máxima: lo pagado"],
+    "alcista|baja": [`comprar call ${atm}, vender call cerca de ${up}`, "pérdida máxima: lo pagado"],
+    "alcista|moderada": ["comprar la acción con su plan de la fase 25", "la del plan"],
+    "alcista|alta": [`vender put ${atm}, comprar put cerca de ${dn}`, "pérdida máxima: la anchura menos el crédito"],
+  }[`${dir}|${vol}`];
+  return { dir, vol, k, est: NAT[`${dir}|${vol}`], det: det[0], riesgo: det[1], venc: o.venc || null };
+}
+function contradiccionesNat(F, M) {
+  const bad = [];
+  const dir = F.diaria === "alcista" && F.semanal !== "bajista" ? "alcista" : F.diaria === "bajista" && F.semanal !== "alcista" ? "bajista" : "neutral";
+  if (M.dir !== dir) bad.push(`dirección «${M.dir}» y Murphy da «${dir}»`);
+  if (M.vol != null) {
+    const r = F.ev.mov / F.ev.hab, v = r >= 1.2 ? "alta" : r <= 0.8 ? "baja" : "moderada";
+    if (M.vol !== v) bad.push(`volatilidad «${M.vol}» y la razón ${r.toFixed(2)} da «${v}»`);
+    if (M.est !== NAT[`${dir}|${v}`]) bad.push(`estrategia «${M.est}» fuera de su celda`);
+  }
+  return bad;
+}
+function htmlNat(M, ex) {
+  const cel = (d, v) => { const on = M.dir === d && M.vol === v; return `<td class="${on ? "nat-on" : ""}">${NAT[`${d}|${v}`]}${on ? " ◀" : ""}</td>`; };
+  const exTxt = !ex ? "examen sin datos todavía" : ex.aprueba ? `examen aprobado: ${ex.operados} eventos, media ${sgn(ex.media, 2)} % por evento (t ${nf(ex.t, 2)})` : `sin ventaja demostrada: ${ex.operados} eventos operados de los ${ex.eventos} con resultado (hacen falta 30, media positiva y t ≥ 2)${ex.operados ? `; media ${sgn(ex.media, 2)} %` : ""}`;
+  return `<div class="apu-s" style="margin-top:8px">Mapa de Natenberg · dirección × volatilidad (ap. D, p. 454), solo riesgo definido</div><div class="rsk-scroll"><table class="ft inf-t nat-t"><thead><tr><th></th><th>Baja</th><th>Moderada</th><th>Alta</th></tr></thead><tbody>
+    ${["bajista", "neutral", "alcista"].map((d) => `<tr><td><b>${d}</b></td>${cel(d, "baja")}${cel(d, "moderada")}${cel(d, "alta")}</tr>`).join("")}</tbody></table></div>
+    <div class="hint">Volatilidad = lo que pagan las opciones frente a su movimiento habitual tras resultados (alta desde 1,2 veces, baja hasta 0,8). Dirección = tendencia de Murphy. Fuera del mapa: ventas sin cobertura y estructuras de riesgo abierto. Eje de volatilidad: ${exTxt}. El de dirección no se examina (necesitaría la cadena completa).</div>`;
+}
+function htmlDec(D, cur, M = null, EX = null) {
   const pill = { Elegida: "ok", Descartada: "ko", Condicionada: "te", Pendiente: "te", "No disponible": "nu", "No aplica": "nu", Alternativa: "nu" };
   return `<div class="dec-h"><span class="ui-pill ${D.cls}">${esc(D.t)}</span> <span class="hint">${esc(D.sub)}</span></div>
     ${lecP(`${LB(D.t + ":", D.cls === "ok" ? "pos" : D.cls === "te" ? "warn" : "")} ${D.why} ${D.tengo}${D.T ? ` Tamaño máximo por riesgo: ${LB(`${nf(D.T.p * 100, 1)} %`)} de la cartera.` : ""} Reglas fijas, sin ventaja demostrada.`)}
     ${lecDet(`<div class="rsk-scroll"><table class="ft inf-t"><thead><tr><th>Alternativa</th><th>Qué haría falta</th><th>Decisión</th></tr></thead><tbody>${D.alt.map(([a, b, c]) => `<tr><td>${a}</td><td>${b}</td><td><span class="ui-pill ${pill[c] || "nu"}">${c}</span></td></tr>`).join("")}</tbody></table></div>
       ${D.cal.length ? `<div class="apu-s" style="margin-top:8px">Calendario de vigilancia</div><div class="rsk-scroll"><table class="ft inf-t"><thead><tr><th>Cuándo</th><th>Qué mirar</th><th>Si pasa…</th><th>…entonces</th></tr></thead><tbody>${D.cal.map(([a, b, c, d, k]) => `<tr><td>${a}</td><td>${b}</td><td>${c}</td><td class="${k}"><b>→ ${d}</b></td></tr>`).join("")}</tbody></table></div>` : ""}
+      ${M ? htmlNat(M, EX) : ""}
       <div class="hint">Primera regla que se cumple: datos de más de 5 días → no operar; resultados en 5 días o menos → no operar; tendencia diaria alcista, semanal no bajista, recompensa/riesgo ≥ 3 : 1 y 12 meses no «en contra» → comprar por reglas; si hay resistencia → esperar la ruptura; si no → no operar. Murphy, caps. 4 y 16. Claude no ejecuta operaciones.</div>`, "Ver alternativas y calendario de vigilancia")}`;
 }
 function htmlHz(C) {
@@ -1205,7 +1249,8 @@ const HZ = { F: null };
 function pintaHz() {
   const el = document.getElementById("fhz"); if (!el || !HZ.F) return;
   const C = conclusionHz(HZ.F); el.innerHTML = htmlHz(C); el._C = C;
-  const ed = document.getElementById("fdec"); if (ed) ed.innerHTML = htmlDec(motorDecision(HZ.F, C, HZ.T), HZ.F.cur);   /* 25 */
+  HZ.F._nat = mapaNatenberg(HZ.F, HZ.I?.ev?.opc);   /* 26 */
+  const ed = document.getElementById("fdec"); if (ed) ed.innerHTML = htmlDec(motorDecision(HZ.F, C, HZ.T), HZ.F.cur, HZ.F._nat, HZ.EX);   /* 25 */
 }
 /* entradas de la conclusión de un valor sin abrir su ficha (comprobación de pantalla por todo el universo) */
 function entradasHz(r, d, m, o) {
@@ -1215,7 +1260,7 @@ function entradasHz(r, d, m, o) {
     ins: window.SCRSmart?.ins?.()?.por_valor?.[r.sym] || null, insOk: !!window.SCRSmart?.ins?.(), sm: { p: window.SCRFactors?.(r.sym)?.smart ?? null, n: r.n_smart ?? 0, cong: r.n_cong ?? 0 }, VD: b.VD, cur };
 }
 window.SCRCrecVentas = crecVentas;
-window.SCRConclusion = { hechosHz, conclusionHz, contradiccionesHz, motorDecision, contradiccionesDec, entradasHz, reacciones: (d) => reacciones(d), mediana: (a) => mediana(a) };
+window.SCRConclusion = { hechosHz, conclusionHz, contradiccionesHz, motorDecision, contradiccionesDec, mapaNatenberg, contradiccionesNat, entradasHz, reacciones: (d) => reacciones(d), mediana: (a) => mediana(a) };
 /* Resumen del bloque 1: una cláusula corta por bloque; mercado y evento se completan al cargar (#flec-mkt, #flec-evt) */
 function lecResValor(E, cur) {
   if (!E || E.na) return "sin valoración por flujo de caja";
@@ -1399,7 +1444,7 @@ function decision(c, o) {
         <div>${boxTamano(r, o)}<div class="hint">${o.P ? (o.P.ok ? `Probabilidad de batir a su índice en 12 meses: ${nf(o.P.p, 0)} % (validada).` : `Probabilidad de batir a su índice en 12 meses: ${nf(o.P.M.base_hoy, 0)} % (tasa base; el modelo da ${nf(o.P.p, 0)} %, sin ventaja demostrada).`) : ""}</div></div></div>`, "Ver fortalezas, riesgos, qué la cambiaría y tamaño")}`, "Qué invalidaría la tesis · tamaño por riesgo")}
     ${blk("2", "Próximo evento", `<div id="fevt"><div class="skel" style="height:90px"></div></div>`, "resultados y reacciones históricas")}
     ${blk("3", "Mercado frente a nosotros", `<div id="fmkt-lec"><div class="skel" style="height:40px"></div></div>${lecDet(`<div id="fmkt" data-nos12="${b12 ? b12.toFixed(4) : ""}" data-cur="${cur}"><div class="skel" style="height:160px"></div></div>${mkt}`, "Ver consenso, objetivo, cambios de bancos y comparación")}`, "qué espera el mercado · fuente y fecha")}
-    ${blk("4", "Estrategia por reglas", `<div id="fdec">${(() => { HZ.T = TR; return htmlDec(motorDecision(HZ.F, conclusionHz(HZ.F), TR), cur); })()}</div>`, "decisión de hoy · alternativas · vigilancia")}
+    ${blk("4", "Estrategia por reglas", `<div id="fdec">${(() => { HZ.T = TR; HZ.F._nat = mapaNatenberg(HZ.F, null); if (HZ.EX === undefined) { HZ.EX = null; fetch("data/examen_opciones.json").then((x) => (x.ok ? x.json() : null)).catch(() => null).then((x) => { HZ.EX = x; pintaHz(); }); } return htmlDec(motorDecision(HZ.F, conclusionHz(HZ.F), TR), cur, HZ.F._nat, HZ.EX); })()}</div>`, "decisión de hoy · alternativas · vigilancia")}
     ${blk("5", "Lista de comprobación", `${lecP(lecLista(cr))}${lecDet(`<div class="dc-cs">${filas}</div>`, "Ver los 8 criterios")}`, "8 criterios · reglas fijas")}
     ${blk("6", "Valoración · valor hoy y a 12 meses", `${lecP(lecValor(o.E, r.precio, cur))}${escenBar(o.E, r)}${E ? lecDet(metodoValor(E, cur), "Ver método, coste del capital y sensibilidad") : ""}`, "valor por acción según sus cuentas")}
     ${blk("7", "Riesgo", `${lecP(lecRiesgo(wR, o.B, TR))}${lecDet(o.riesgo, "Ver escenarios, su bolsa, balance y geopolítica")}`, "stress test, su bolsa, balance, geopolítica")}

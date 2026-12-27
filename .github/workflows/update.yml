@@ -69,6 +69,7 @@ jobs:
         run: |
           if git fetch -q --depth=1 origin opciones 2>/dev/null; then
             mkdir -p /tmp/opciones data/o && git archive FETCH_HEAD opciones.json | tar -x -C /tmp/opciones && cp /tmp/opciones/opciones.json data/
+            (git archive FETCH_HEAD opciones_registro.json 2>/dev/null | tar -x -C /tmp/opciones && cp /tmp/opciones/opciones_registro.json data/) || true   # 26: para el examen
             (git archive FETCH_HEAD o 2>/dev/null | tar -x -C /tmp/opciones && cp /tmp/opciones/o/*.json data/o/) || true
             echo "opciones: $(ls data/o | wc -l) valores con lectura vigente"
           else echo "rama opciones aún sin datos"; fi
@@ -112,6 +113,10 @@ jobs:
         continue-on-error: true
         timeout-minutes: 25
         run: python scripts/top10.py
+      - name: Examen del mapa de opciones (fase 26, con el registro de la fase 18)
+        continue-on-error: true
+        timeout-minutes: 5
+        run: python scripts/examen_opciones.py
       - name: Radar de modas (atención, cestas, fase y 7 grandes; solo contexto)
         continue-on-error: true
         timeout-minutes: 20
@@ -133,7 +138,7 @@ jobs:
         run: python scripts/auditoria.py data
       - name: Si falla alguna fuente, conservar los datos publicados
         run: |
-          for f in universe.json sectors.json fund_cache.json smart.json smart_cache.json score.json score_hist.json score_diario.json amplitud.json insiders.json news_cache.json lab.json sec_cache.json lab_extra.json risk.json geo.json stress.json prob.json top10.json radar.json red.json fuentes.json estrategia.json esef.json mercado.json opciones.json; do
+          for f in universe.json sectors.json fund_cache.json smart.json smart_cache.json score.json score_hist.json score_diario.json amplitud.json insiders.json news_cache.json lab.json sec_cache.json lab_extra.json risk.json geo.json stress.json prob.json top10.json radar.json red.json fuentes.json estrategia.json esef.json mercado.json opciones.json examen_opciones.json; do
             if [ ! -f "data/$f" ]; then curl -fsSL "https://baigar04.github.io/screener/data/$f" -o "data/$f" \
               || curl -fsSL "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/copia-datos/data/$f" -o "data/$f" || true; fi
           done

@@ -1576,3 +1576,7 @@ body.wsp-off .wsp>.wsp-tg{display:block;width:100%;padding:12px 0;margin:0}
 .hz-t{font-weight:600}
 @media (max-width:700px){.hz-r{grid-template-columns:1fr;gap:3px}}
 @media print{.hz-r{font-size:11px;padding:4px 0}}
+
+/* 26 · mapa de Natenberg */
+.nat-t td{font-size:12px}.nat-t td.nat-on{background:color-mix(in srgb,var(--accent) 18%,transparent);font-weight:700;outline:2px solid var(--accent);outline-offset:-2px}
+.dec-h{margin:0 0 4px}
