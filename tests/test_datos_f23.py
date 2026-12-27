@@ -40,7 +40,9 @@ def test_noticias_solo_de_la_propia_empresa():
     assert not F.de_la_empresa(otra, "TER", "Teradyne, Inc.")
     assert F.de_la_empresa(propia, "TER", "Teradyne, Inc.") and F.de_la_empresa(ticker, "TER", "Teradyne, Inc.")
     assert F.de_la_empresa(["d", "c", "Santander gana un 12 % más", "u", "p"], "SAN.MC", "Banco Santander, S.A.")
-    assert not F.de_la_empresa(["d", "c", "BBVA sube en bolsa", "u", "p"], "SAN.MC", "Banco Santander, S.A.")
+    assert F.de_la_empresa(["d", "c", "BBVA sube en bolsa", "u", "p"], "SAN.MC", "Banco Santander, S.A.")      # sin ticker de otra: se queda (prudente)
+    assert F.de_la_empresa(["d", "c", "Google unveils new AI chip", "u", "p"], "GOOGL", "Alphabet Inc.")       # la marca, no el nombre legal
+    assert not F.de_la_empresa(["d", "c", "Nvidia (NVDA) hits record", "u", "p"], "GOOGL", "Alphabet Inc.")
     assert F.de_la_empresa(["d", "c", "Cualquier cosa", "u", "p"], "MMM", "3M Co")   # sin nombre distintivo: no se filtra
 
 

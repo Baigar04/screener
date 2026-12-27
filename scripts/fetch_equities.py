@@ -779,14 +779,20 @@ NEWS_GENERICAS = {"inc", "corp", "corporation", "company", "co", "ltd", "limited
 
 
 def de_la_empresa(item, sym, name):
-    """Fase 23: un titular solo se queda si habla de la propia empresa (su nombre distintivo o su ticker). El RSS de Yahoo
-    por ticker trae noticias de otras empresas (TER, 16-dic: un titular de Universal Display)."""
-    texto = " ".join(str(x) for x in (item[2], item[5] if len(item) > 5 else "")).lower()
+    """Fase 23: fuera los titulares de OTRA empresa. El RSS de Yahoo por ticker mezcla noticias de otras (TER, 16-dic: «Universal
+    Display (OLED) …»). Regla prudente: se queda si nombra a la empresa (nombre distintivo) o su ticker; si no, solo se quita
+    cuando nombra expresamente el ticker de otra empresa («(OLED)», «NASDAQ: OLED»). Así no se pierden titulares que usan la
+    marca y no el nombre legal (Google por Alphabet, Inditex por Industria de Diseño Textil)."""
+    titulo = str(item[2])
+    texto = " ".join(str(x) for x in (item[2], item[5] if len(item) > 5 else ""))
     base = sym.split(".")[0].upper()
-    if len(base) >= 3 and re.search(rf"(?<![A-Za-z]){re.escape(base)}(?![A-Za-z])", " ".join(str(x) for x in (item[2], item[5] if len(item) > 5 else ""))):
+    if len(base) >= 2 and re.search(rf"(?<![A-Za-z]){re.escape(base)}(?![A-Za-z])", texto):
         return True
-    palabras = [w for w in re.findall(r"[a-záéíóúüñ0-9&'.-]+", (name or "").lower()) if w.strip(".") not in NEWS_GENERICAS and len(w.strip(".")) >= 4]
-    return any(re.search(rf"(?<![a-z]){re.escape(w.strip('.'))}", texto) for w in palabras[:2]) if palabras else True
+    palabras = [w.strip(".") for w in re.findall(r"[a-záéíóúüñ0-9&'.-]+", (name or "").lower()) if w.strip(".") not in NEWS_GENERICAS and len(w.strip(".")) >= 4]
+    if any(re.search(rf"(?<![a-z]){re.escape(w)}", texto.lower()) for w in palabras[:2]):
+        return True
+    otros = {m.group(1) for m in re.finditer(r"\(([A-Z]{1,5})\)", titulo)} | {m.group(2) for m in re.finditer(r"\b(NYSE|NASDAQ|Nasdaq|AMEX)\s*:\s*([A-Z]{1,5})\b", titulo)}
+    return not (otros - {base})
 
 
 def news_items(sym, name=None):
