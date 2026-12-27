@@ -1045,6 +1045,8 @@ function hechosHz({ r, E, mur, B, m, ev, ins, insOk = true, insErr = false, sm, 
     nos12: n12 ? { px: n12, up: (n12 / P - 1) * 100 } : null, obj,
     semanal: mur?.semanal || null, diaria: mur?.diaria || null,
     sop: mur?.soporte?.p ?? null, res: mur?.resistencia?.p ?? null, rompe: mur?.resistencia?.rompe ?? null,
+    rr: mur?.plan?.rr ?? null, stop: mur?.plan?.stop ?? null, riesgoPct: mur?.plan?.riesgo_pct ?? null, ultMin: mur?.ult_min?.p ?? null,
+    fechaP: r?.fecha_precio || null, edadP: r?.fecha_precio ? -daysTo(r.fecha_precio) : null,   /* 25: motor de decisión */
     ev: { fecha: ev?.fecha || null, dias, momento: ev?.momento || null, mov, hab, nReac: ev?.nReac || 0, k: mov != null && hab ? mov / hab : null },
     largo: E && !E.na ? { g: E.gi?.g ?? null, h: E.cg ?? null, above: !!E.gi?.above, below: !!E.gi?.below } : null, bal: B?.ver || null,
     us: !!r && !String(r.sym || "").includes("."),
@@ -1135,6 +1137,65 @@ function contradiccionesHz(F, C) {
   }
   return bad;
 }
+/* ---------- 25 · Motor de decisión (acciones) · reglas en claude/decision-f25-reglas.md ----------
+   La primera regla que se cumple decide. Sin ventaja demostrada; no es asesoramiento. */
+const DEC = { viejos: ["No operar", "datos viejos", "nu"], evento: ["No operar", "resultados inminentes", "te"], compra: ["Comprar por reglas", "condiciones cumplidas", "ok"], ruptura: ["Condicionada", "esperar la ruptura", "te"], nada: ["No operar", "sin niveles útiles", "nu"] };
+function motorDecision(F, C, T) {
+  const u = F.cur ? " " + F.cur : "", l12 = (C?.hz || []).find((x) => x.id === "12m")?.l;
+  let k;
+  if (F.edadP == null || F.edadP > 5) k = "viejos";
+  else if (F.ev.fecha && F.ev.dias != null && F.ev.dias >= 0 && F.ev.dias <= 5) k = "evento";
+  else if (F.diaria === "alcista" && F.semanal !== "bajista" && F.rr != null && F.rr >= 3 && l12 !== "en contra") k = "compra";
+  else if (F.res != null) k = "ruptura";
+  else k = "nada";
+  const contra = F.diaria === "bajista" && F.semanal === "bajista";
+  const why = {
+    viejos: `el último cierre (${F.fechaP ? fmtDate(F.fechaP) : "sin fecha"}) tiene más de 5 días.`,
+    evento: `publica resultados el ${fmtDate(F.ev.fecha)} (en ${F.ev.dias} días): el salto puede saltarse cualquier protección.`,
+    compra: `tendencia diaria alcista, semanal ${F.semanal || "sin dato"}, recompensa/riesgo ${nf(F.rr, 1)} : 1 (≥ 3 : 1) y 12 meses «${l12 || "sin datos"}».`,
+    ruptura: `${contra ? "tendencia bajista en diario y semanal: comprar ahora iría contra ella" : F.diaria !== "alcista" ? `tendencia diaria ${F.diaria || "sin dato"}` : F.rr == null ? "sin plan de recompensa/riesgo" : F.rr < 3 ? `recompensa/riesgo ${nf(F.rr, 1)} : 1, por debajo del 3 : 1` : `12 meses «${l12}»`}. Se estudia la compra solo tras un cierre sobre ${nf(F.rompe, 2)}${u} o dos cierres sobre ${nf(F.res, 2)}.`,
+    nada: "sin resistencia en 12 meses no hay objetivo para medir la recompensa.",
+  }[k];
+  const tengo = F.ultMin == null ? "Sin último mínimo de reacción: sin regla de salida técnica."
+    : F.P < F.ultMin ? `Si la tienes: el cierre (${nf(F.P, 2)}) está por debajo del último mínimo de reacción (${nf(F.ultMin, 2)}): la regla de Murphy da la tendencia por girada, salir o reducir.`
+    : `Si la tienes: mantener mientras no cierre por debajo de ${nf(F.ultMin, 2)}${u} (último mínimo de reacción).`;
+  const alt = [
+    ["Comprar ahora", F.rr != null ? `recompensa/riesgo ${nf(F.rr, 1)} : 1${F.stop != null ? ` · protección ${nf(F.stop, 2)}` : ""}${F.res != null ? ` · objetivo ${nf(F.res, 2)}` : ""}` : "sin plan medible", k === "compra" ? "Elegida" : "Descartada"],
+    ["Comprar en la ruptura", F.res != null ? `cierre > ${nf(F.rompe, 2)} o 2 cierres > ${nf(F.res, 2)}; recalcular el plan` : "sin resistencia en 12 meses", k === "ruptura" ? "Elegida" : F.res != null ? "Condicionada" : "No aplica"],
+    ["Opciones sobre resultados", "cadena fiable (a 30 días o menos de resultados) y mapa de la fase 26", "Pendiente"],
+    ["Vender en corto", "cuenta de efectivo: no permite cortos", "No disponible"],
+    ["No operar", "0 de riesgo nuevo", ["viejos", "evento", "nada"].includes(k) ? "Elegida" : "Alternativa"],
+  ];
+  const cal = [];
+  if (F.res != null) cal.push(["Cada cierre", `precio frente a ${nf(F.res, 2)} / ${nf(F.rompe, 2)}`, `cierre > ${nf(F.rompe, 2)} o 2 cierres > ${nf(F.res, 2)}`, "recalcular el plan de compra", "pos"]);
+  if (F.ultMin != null) cal.push(["Cada cierre", `precio frente a ${nf(F.ultMin, 2)}`, `cierre < ${nf(F.ultMin, 2)}`, "tendencia girada: cancelar el escenario alcista; salir si se tiene", "neg"]);
+  if (F.ev.fecha && F.ev.dias != null && F.ev.dias >= 0) {
+    const ini = new Date(new Date(F.ev.fecha + "T00:00:00Z").getTime() - 30 * 864e5).toISOString().slice(0, 10);
+    if (F.ev.dias > 30) cal.push([fmtDate(ini), "primera lectura de opciones", "movimiento ≥ 1,2 / ≤ 0,8 veces el habitual", "riesgo del evento alto / bajo", "warn"]);
+    cal.push([fmtDate(F.ev.fecha), "resultados: margen, guía y reacción", `reacción mayor que ${F.ev.hab ? `± ${nf(F.ev.hab, 1)} %` : "lo habitual"}`, "revisar la tesis y el tamaño", "warn"]);
+  }
+  return { k, t: DEC[k][0], sub: DEC[k][1], cls: DEC[k][2], why, tengo, alt, cal, contra, T: ["compra", "ruptura"].includes(k) ? T : null };
+}
+function contradiccionesDec(F, C, D) {
+  /* segunda cuenta independiente de la decisión */
+  const l12 = (C?.hz || []).find((x) => x.id === "12m")?.l, bad = [];
+  const want = F.edadP == null || F.edadP > 5 ? "viejos" : F.ev.fecha && F.ev.dias >= 0 && F.ev.dias <= 5 ? "evento"
+    : F.diaria === "alcista" && F.semanal !== "bajista" && F.rr >= 3 && l12 !== "en contra" ? "compra" : F.res != null ? "ruptura" : "nada";
+  if (D.k !== want) bad.push(`decisión «${D.k}» y las reglas dan «${want}»`);
+  const el = D.alt.filter((x) => x[2] === "Elegida").map((x) => x[0]);
+  const wantAlt = want === "compra" ? "Comprar ahora" : want === "ruptura" ? "Comprar en la ruptura" : "No operar";
+  if (el.length !== 1 || el[0] !== wantAlt) bad.push(`alternativa elegida ${el.join("/")} frente a ${wantAlt}`);
+  if (F.ultMin != null && F.P < F.ultMin && !/salir o reducir/.test(D.tengo)) bad.push("cierre bajo el último mínimo y no dice salir");
+  return bad;
+}
+function htmlDec(D, cur) {
+  const pill = { Elegida: "ok", Descartada: "ko", Condicionada: "te", Pendiente: "te", "No disponible": "nu", "No aplica": "nu", Alternativa: "nu" };
+  return `<div class="dec-h"><span class="ui-pill ${D.cls}">${esc(D.t)}</span> <span class="hint">${esc(D.sub)}</span></div>
+    ${lecP(`${LB(D.t + ":", D.cls === "ok" ? "pos" : D.cls === "te" ? "warn" : "")} ${D.why} ${D.tengo}${D.T ? ` Tamaño máximo por riesgo: ${LB(`${nf(D.T.p * 100, 1)} %`)} de la cartera.` : ""} Reglas fijas, sin ventaja demostrada.`)}
+    ${lecDet(`<div class="rsk-scroll"><table class="ft inf-t"><thead><tr><th>Alternativa</th><th>Qué haría falta</th><th>Decisión</th></tr></thead><tbody>${D.alt.map(([a, b, c]) => `<tr><td>${a}</td><td>${b}</td><td><span class="ui-pill ${pill[c] || "nu"}">${c}</span></td></tr>`).join("")}</tbody></table></div>
+      ${D.cal.length ? `<div class="apu-s" style="margin-top:8px">Calendario de vigilancia</div><div class="rsk-scroll"><table class="ft inf-t"><thead><tr><th>Cuándo</th><th>Qué mirar</th><th>Si pasa…</th><th>…entonces</th></tr></thead><tbody>${D.cal.map(([a, b, c, d, k]) => `<tr><td>${a}</td><td>${b}</td><td>${c}</td><td class="${k}"><b>→ ${d}</b></td></tr>`).join("")}</tbody></table></div>` : ""}
+      <div class="hint">Primera regla que se cumple: datos de más de 5 días → no operar; resultados en 5 días o menos → no operar; tendencia diaria alcista, semanal no bajista, recompensa/riesgo ≥ 3 : 1 y 12 meses no «en contra» → comprar por reglas; si hay resistencia → esperar la ruptura; si no → no operar. Murphy, caps. 4 y 16. Claude no ejecuta operaciones.</div>`, "Ver alternativas y calendario de vigilancia")}`;
+}
 function htmlHz(C) {
   /* lectura, no tabla de datos (fase 19: las tablas van plegadas) */
   return `<div class="hz-l">${C.hz.map((x) => `<div class="hz-r" data-hz="${x.id}"><b class="hz-t">${x.t}</b><span><span class="ui-pill ${x.l === "a favor" || x.l === "bajo" ? "ok" : x.l === "en contra" || x.l === "alto" ? "ko" : x.l === "mixta" || x.l === "normal" ? "te" : "nu"}">${esc(x.l)}</span></span><span class="hz-f">${x.f}</span></div>`).join("")}</div>
@@ -1144,6 +1205,7 @@ const HZ = { F: null };
 function pintaHz() {
   const el = document.getElementById("fhz"); if (!el || !HZ.F) return;
   const C = conclusionHz(HZ.F); el.innerHTML = htmlHz(C); el._C = C;
+  const ed = document.getElementById("fdec"); if (ed) ed.innerHTML = htmlDec(motorDecision(HZ.F, C, HZ.T), HZ.F.cur);   /* 25 */
 }
 /* entradas de la conclusión de un valor sin abrir su ficha (comprobación de pantalla por todo el universo) */
 function entradasHz(r, d, m, o) {
@@ -1153,7 +1215,7 @@ function entradasHz(r, d, m, o) {
     ins: window.SCRSmart?.ins?.()?.por_valor?.[r.sym] || null, insOk: !!window.SCRSmart?.ins?.(), sm: { p: window.SCRFactors?.(r.sym)?.smart ?? null, n: r.n_smart ?? 0, cong: r.n_cong ?? 0 }, VD: b.VD, cur };
 }
 window.SCRCrecVentas = crecVentas;
-window.SCRConclusion = { hechosHz, conclusionHz, contradiccionesHz, entradasHz, reacciones: (d) => reacciones(d), mediana: (a) => mediana(a) };
+window.SCRConclusion = { hechosHz, conclusionHz, contradiccionesHz, motorDecision, contradiccionesDec, entradasHz, reacciones: (d) => reacciones(d), mediana: (a) => mediana(a) };
 /* Resumen del bloque 1: una cláusula corta por bloque; mercado y evento se completan al cargar (#flec-mkt, #flec-evt) */
 function lecResValor(E, cur) {
   if (!E || E.na) return "sin valoración por flujo de caja";
@@ -1337,6 +1399,7 @@ function decision(c, o) {
         <div>${boxTamano(r, o)}<div class="hint">${o.P ? (o.P.ok ? `Probabilidad de batir a su índice en 12 meses: ${nf(o.P.p, 0)} % (validada).` : `Probabilidad de batir a su índice en 12 meses: ${nf(o.P.M.base_hoy, 0)} % (tasa base; el modelo da ${nf(o.P.p, 0)} %, sin ventaja demostrada).`) : ""}</div></div></div>`, "Ver fortalezas, riesgos, qué la cambiaría y tamaño")}`, "Qué invalidaría la tesis · tamaño por riesgo")}
     ${blk("2", "Próximo evento", `<div id="fevt"><div class="skel" style="height:90px"></div></div>`, "resultados y reacciones históricas")}
     ${blk("3", "Mercado frente a nosotros", `<div id="fmkt-lec"><div class="skel" style="height:40px"></div></div>${lecDet(`<div id="fmkt" data-nos12="${b12 ? b12.toFixed(4) : ""}" data-cur="${cur}"><div class="skel" style="height:160px"></div></div>${mkt}`, "Ver consenso, objetivo, cambios de bancos y comparación")}`, "qué espera el mercado · fuente y fecha")}
+    ${blk("4", "Estrategia por reglas", `<div id="fdec">${(() => { HZ.T = TR; return htmlDec(motorDecision(HZ.F, conclusionHz(HZ.F), TR), cur); })()}</div>`, "decisión de hoy · alternativas · vigilancia")}
     ${blk("5", "Lista de comprobación", `${lecP(lecLista(cr))}${lecDet(`<div class="dc-cs">${filas}</div>`, "Ver los 8 criterios")}`, "8 criterios · reglas fijas")}
     ${blk("6", "Valoración · valor hoy y a 12 meses", `${lecP(lecValor(o.E, r.precio, cur))}${escenBar(o.E, r)}${E ? lecDet(metodoValor(E, cur), "Ver método, coste del capital y sensibilidad") : ""}`, "valor por acción según sus cuentas")}
     ${blk("7", "Riesgo", `${lecP(lecRiesgo(wR, o.B, TR))}${lecDet(o.riesgo, "Ver escenarios, su bolsa, balance y geopolítica")}`, "stress test, su bolsa, balance, geopolítica")}

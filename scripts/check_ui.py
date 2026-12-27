@@ -827,7 +827,7 @@ def informe_15a(pg, base):
         pg.wait_for_selector("#view .dc", timeout=60000)
         pg.wait_for_timeout(3500)
         t = pg.text_content("#view .dc") or ""
-        orden = ["Conclusión", "Próximo evento", "Mercado frente a nosotros", "Lista de comprobación", "Valoración", "Riesgo", "Señales de mercado"]
+        orden = ["Conclusión", "Próximo evento", "Mercado frente a nosotros", "Estrategia por reglas", "Lista de comprobación", "Valoración", "Riesgo", "Señales de mercado"]
         # 19: las frases de lectura usan estas palabras («Valoración por flujo…», «En riesgo…»); el orden se mide en los títulos
         tit = pg.eval_on_selector_all("#view .dc .dc-b > header h2", "els => els.map(e => e.textContent)")
         pos = [next((i for i, h in enumerate(tit) if x in h), -1) for x in orden]
@@ -978,7 +978,7 @@ def lectura_f19(pg, base):
                 sueltas: [...b.querySelectorAll('table')].filter(t => !t.closest('details.lec-det')).length }));
             const txt = (id) => (document.getElementById(id)?.innerText || '');
             return { res, b6: bl.find(b => /Valoración/.test(b.querySelector('h2')?.innerText || ''))?.querySelector('h2')?.innerText || '',
-                     lec3: txt('fmkt-lec'), nos12: +document.getElementById('fmkt')?.dataset.nos12 || null, lec5: bl[3]?.querySelector('.lec')?.innerText || '',
+                     lec3: txt('fmkt-lec'), nos12: +document.getElementById('fmkt')?.dataset.nos12 || null, lec5: (bl.find((b) => /Lista de comprobación/.test(b.querySelector('h2')?.textContent || '')) || bl[3])?.querySelector('.lec')?.innerText || '',
                      bien: [...document.querySelectorAll('#view .dc .dc-s')].filter(x => x.textContent.trim() === 'BIEN').length, ncrit: document.querySelectorAll('#view .dc .dc-s').length };
         }""")
         sin = [x["t"] for x in d["res"] if not x["lec"]]
@@ -1162,6 +1162,41 @@ def valoracion_f24(pg, base):
     check(f"24: valoración sin cifras rotas y con el puente cuadrado en todo el universo ({r['n']} valores)", r["n"] > 0 and not r["malos"] and len(r["err"]) <= 0.005 * max(r["n"], 1), "; ".join((r["malos"] + r["err"])[:3]))
 
 
+def decision_f25(pg, base):
+    """Fase 25: bloque 4 con la decisión de hoy; en todo el universo la decisión es la que dan sus reglas (segunda cuenta)."""
+    for sym in ("TER", "AVGO"):
+        pg.goto(base + "#/empresa/" + sym)
+        try:
+            pg.wait_for_selector("#view .dc #fdec", timeout=60000)
+        except Exception:  # noqa: BLE001
+            check(f"25 {sym}: bloque 4 de estrategia", False, "no carga"); continue
+        pg.wait_for_timeout(4000)
+        t = pg.evaluate("document.getElementById('fdec')?.innerText || ''")
+        print(f"     DECISIÓN {sym}: {t[:400]!r}", flush=True)
+        check(f"25 {sym}: decisión, motivo, «si la tienes» y sin ventaja demostrada", any(x in t for x in ("No operar", "Comprar por reglas", "Condicionada")) and "Si la tienes" in t or "Sin último mínimo" in t, t[:140])
+    r = pg.evaluate("""async () => {
+        const C = window.SCRConclusion, U = SCRUni(), enc = (s) => encodeURIComponent(s.replace('/', '_'));
+        await window.SCRSmart?.ensureIns?.();
+        const j = (u) => fetch(u).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+        const out = { n: 0, bad: [], k: {}, err: [] };
+        for (let i = 0; i < U.length; i += 40) {
+            await Promise.all(U.slice(i, i + 40).map(async (r) => {
+                try {
+                    const [d, m, o] = await Promise.all([j('data/t/' + enc(r.sym) + '.json'), j('data/m/' + enc(r.sym) + '.json'), j('data/o/' + enc(r.sym) + '.json')]);
+                    const I = C.entradasHz(r, { ...(d || {}), m }, m, o);
+                    const F = C.hechosHz(I), Z = C.conclusionHz(F), D = C.motorDecision(F, Z, null), b = C.contradiccionesDec(F, Z, D);
+                    out.n++; out.k[D.k] = (out.k[D.k] || 0) + 1;
+                    if (b.length) out.bad.push(r.sym + ': ' + b.join('; '));
+                } catch (e) { out.err.push(r.sym + ': ' + String(e).slice(0, 80)); }
+            }));
+        }
+        return out;
+    }""")
+    print(f"     DECISIÓN 25 · {r['n']} valores · {json.dumps(r['k'], ensure_ascii=False)} · errores {len(r['err'])} {r['err'][:3]}", flush=True)
+    check(f"25: en todo el universo la decisión es la de sus reglas ({r['n']} valores)", not r["bad"] and r["n"] >= 0.95 * pg.evaluate("SCRUni().length"), "; ".join(r["bad"][:3]) or f"{r['n']}")
+    check("25: la decisión se calcula en todos los valores sin error", len(r["err"]) <= 0.005 * max(r["n"], 1), "; ".join(r["err"][:3]))
+
+
 def europa_f13(pg, base):
     """Fase 13: un valor europeo con cuentas ESEF muestra la tabla y su historia de múltiplos anual."""
     pg.goto(base + "#/hoy")
@@ -1285,7 +1320,7 @@ def main():
         errs = []
         where = ["inicio"]
         pg.on("pageerror", lambda e: errs.append(f"{where[0]}: {e}"))
-        for fn in (fichas, navegacion, movil, fase2, tanda2, fase5, fase6, fase7, fase9, diseno1, diseno3, ranking, grafico, riesgo, geopolitica, escenarios, r1, r2, r3, r4, radar, contagio, ra4, fuentes, interfaz_f4, interfaz_f5, riesgo_f6, anchos, cartera_n, multiplos_f9, robustez_f10, area_vieja, europa_f13, informe_15a, stress_f16, mercado_f17, opciones_f18, lectura_f19, valoracion_f20, murphy_f21, conclusion_f22, datos_f23, valoracion_f24):
+        for fn in (fichas, navegacion, movil, fase2, tanda2, fase5, fase6, fase7, fase9, diseno1, diseno3, ranking, grafico, riesgo, geopolitica, escenarios, r1, r2, r3, r4, radar, contagio, ra4, fuentes, interfaz_f4, interfaz_f5, riesgo_f6, anchos, cartera_n, multiplos_f9, robustez_f10, area_vieja, europa_f13, informe_15a, stress_f16, mercado_f17, opciones_f18, lectura_f19, valoracion_f20, murphy_f21, conclusion_f22, datos_f23, valoracion_f24, decision_f25):
             try:
                 fn(pg, base)
             except Exception as e:  # noqa: BLE001
