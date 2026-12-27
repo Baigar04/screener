@@ -1014,7 +1014,14 @@ function crecVentas(m, c) {
   };
   /* si la SEC y la fuente no hablan del mismo año (más de un 10 % de diferencia), manda la fuente: es su mismo periodo */
   if (base["0y"] && /^SEC/.test(base["0y"][1]) && V["0y"]?.[5] > 0 && Math.abs(base["0y"][0] / V["0y"][5] - 1) > 0.1) base["0y"] = [V["0y"][5], "fuente, año anterior (la SEC no coincide con su periodo)"];
-  for (const p of ["0q", "+1q", "0y", "+1y"]) { const a = av(p), b = base[p]; out[p] = a && b ? { g: (a / b[0] - 1) * 100, base: b[0], src: b[1] } : null; }
+  /* desde una base minúscula (empresas casi sin ventas: biotecnológicas, eVTOL…) el % no informa: si la previsión es más de
+     20 veces la base o menos de 1/20, no se da crecimiento y se dice por qué (27-dic: ABUS +1.753 %, ACHR +5.669 %) */
+  for (const p of ["0q", "+1q", "0y", "+1y"]) {
+    const a = av(p), b = base[p];
+    if (!a || !b) { out[p] = null; continue; }
+    const q = a / b[0];
+    out[p] = q > 20 || q < 0.05 ? { g: null, base: b[0], src: b[1], sinComp: true } : { g: (q - 1) * 100, base: b[0], src: b[1] };
+  }
   return out;
 }
 /* ---------- 22 · Conclusión por horizonte y señales (reglas en claude/conclusion-f22-reglas.md) ----------
@@ -1371,7 +1378,7 @@ async function mountMercado(sym) {
     return `<tr><td>${per[p]}</td><td class="num">${nf(a, 2)}</td><td class="num">${nf(lo, 2)} – ${nf(hi, 2)}</td><td class="num">${n ?? "—"}</td><td class="num">${mkPct(g != null ? g * 100 : null, 0)}</td><td class="num">${mkPct(rv.r30)}</td><td class="num">${mkPct(rv.r90)}</td><td class="num">${rv.sube30 != null ? `↑${rv.sube30} ↓${rv.baja30}` : "—"}</td></tr>`; }).join("");
   const CVt = crecVentas(m, ctx(sym));
   const filasV = ["0q", "+1q", "0y", "+1y"].filter((p) => m.ventas?.[p]).map((p) => { const [a, , , n] = m.ventas[p], x = CVt[p];
-    return `<tr><td>Ventas · ${per[p].toLowerCase()}</td><td class="num">${mkMoney(a, cb)}</td><td class="num" title="${x ? esc(`frente a ${x.src}`) : ""}">${x ? mkPct(x.g, 1) : "—"}</td><td class="num">${n ?? "—"}</td><td class="hint">${x ? esc(`frente a ${x.src}`) : "sin base comparable"}</td></tr>`; }).join("");
+    return `<tr><td>Ventas · ${per[p].toLowerCase()}</td><td class="num">${mkMoney(a, cb)}</td><td class="num">${x && x.g != null ? mkPct(x.g, 1) : "—"}</td><td class="num">${n ?? "—"}</td><td class="hint">${!x ? "sin base comparable" : x.sinComp ? esc(`sin %: ventas casi nulas en la base (${x.src})`) : esc(`frente a ${x.src}`)}</td></tr>`; }).join("");
   const o = m.obj || {}, P = row(sym)?.precio || m.precio_ref, rep = o.reparto, totR = rep ? rep.reduce((a, b) => a + (b || 0), 0) : 0;
   const objTxt = o.media == null ? "Sin precio objetivo publicado" : `<span class="${o.usable ? "" : "mk-tach"}">Objetivo medio <b>${nf(o.media, 2)} ${cp}</b>${P ? ` (${mkPct((o.media / P - 1) * 100, 0)} sobre ${nf(P, 2)})` : ""} · mediana ${nf(o.mediana, 2)} · rango ${nf(o.min, 2)} – ${nf(o.max, 2)}${o.n ? ` · ${o.n} analistas` : ""}</span>`;
   const repTxt = totR ? `Recomendaciones (${totR}): ${["compra fuerte", "compra", "mantener", "venta", "venta fuerte"].map((t, i) => rep[i] ? `${rep[i]} ${t}` : "").filter(Boolean).join(" · ")}${o.rec_media ? ` · media ${nf(o.rec_media, 2)} (1 = compra fuerte, 5 = venta fuerte)` : ""}` : "";

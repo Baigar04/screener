@@ -1118,12 +1118,15 @@ def datos_f23(pg, base):
             const d = await j('data/t/' + enc(r.sym) + '.json') || {};
             const sec = d.sec || {}, c = { q: (sec.q || []).filter((x) => x[2] != null), fy: sec.fy || [], d };
             const g = window.SCRCrecVentas(m, c); out.n++;
-            for (const p of ['0q', '0y', '+1y']) { const x = g[p]; if (!x) continue; out.con++; const k = x.src.split(',')[0]; out.fuentes[k] = (out.fuentes[k] || 0) + 1;
-                if (!(x.g > -90 && x.g < 500)) out.raros.push(`${r.sym} ${p} ${x.g.toFixed(0)} % (${x.src})`); }
+            for (const p of ['0q', '0y', '+1y']) { const x = g[p]; if (!x) continue; if (x.sinComp) { out.sinComp = (out.sinComp || 0) + 1; continue; }
+                out.con++; const k = x.src.split(',')[0]; out.fuentes[k] = (out.fuentes[k] || 0) + 1;
+                /* el % sale de sus cifras y de una base comparable (entre 1/20 y 20 veces) */
+                const a = (m.ventas[p] || [])[0], q = a / x.base;
+                if (!(Number.isFinite(x.g) && Math.abs((q - 1) * 100 - x.g) < 1e-6 && q <= 20 && q >= 0.05)) out.raros.push(`${r.sym} ${p} ${x.g} % (${x.src})`); }
         }));
         return out; }""")
-    print(f"     VENTAS PREVISTAS 23 · {r['n']} valores con consenso · {r['con']} crecimientos calculados · bases {r['fuentes']} · fuera de −90/+500 %: {len(r['raros'])} {r['raros'][:5]}", flush=True)
-    check("23: crecimientos de ventas previstas calculados y en rango en todo el universo", r["con"] > 0 and len(r["raros"]) <= 0.01 * max(r["con"], 1), "; ".join(r["raros"][:3]))
+    print(f"     VENTAS PREVISTAS 23 · {r['n']} valores con consenso · {r['con']} crecimientos calculados · bases {r['fuentes']} · sin % por base casi nula: {r.get('sinComp', 0)} · incoherentes: {len(r['raros'])} {r['raros'][:5]}", flush=True)
+    check("23: crecimientos de ventas previstas calculados desde sus cifras y una base comparable en todo el universo", r["con"] > 0 and not r["raros"], "; ".join(r["raros"][:3]))
 
 
 def europa_f13(pg, base):

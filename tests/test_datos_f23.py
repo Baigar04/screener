@@ -90,3 +90,11 @@ def test_recuento_completo_y_coma_decimal():
     src = (ROOT / "assets/ficha.js").read_text()
     assert 'n("neutro")' in src and '${n("mal")} mal' in src and 'n("ojo") + n("mal")' not in src
     assert "${Math.abs(v)} ${t}" not in src                     # la etiqueta escribía «−0.5»
+
+
+def test_base_casi_nula_sin_porcentaje():
+    # ACHR (27-dic): ventas casi nulas en 2025 y +5.669 % previsto: el % no informa y no se da
+    fy = [["2025-12-31", "2026-02-19", 1000000]]
+    m = {"ventas": {"0y": [57690000.0, 0, 0, 6, 0.0], "+1y": [60000000.0, 0, 0, 6, 0.0]}}
+    r = js(f"crecVentas({json.dumps(m)}, {{q: [], fy: {json.dumps(fy)}}})")
+    assert r["0y"]["g"] is None and r["0y"]["sinComp"] is True and round(r["+1y"]["g"], 1) == 4.0
