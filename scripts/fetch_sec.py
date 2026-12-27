@@ -11,6 +11,7 @@ Salida: data/sec_cache.json  {"generado", "n", "sim": {SYM: {"cik", "act", "v",
 Requiere la variable SEC_UA ("nombre correo"), como exige la SEC para el acceso automatizado.
 """
 import json
+import re
 import os
 import sys
 import time
@@ -181,12 +182,33 @@ def ytd_cfo(facts):
     return {}
 
 
-def label(fyr, fp, end):
-    """«FY2027Q1»; si la SEC no trae el ejercicio fiscal, se usa el trimestre natural del cierre («CY2026Q3»)."""
+def label(fyr, fp, end, filed=None):
+    """«FY2027Q1»; si la SEC no trae el ejercicio fiscal, se usa el trimestre natural del cierre («CY2026Q3»).
+    Fase 28: «fy»/«fp» son los de la presentación, no los del dato. Un trimestre que aparece por primera vez como comparativo
+    de un 10-Q de un año después (empresa con CIK nuevo: XOM, 27-dic, «T2 FY2026» para el cierre del 30-jun-2025) llevaría el
+    ejercicio de la presentación: se resta un año por cada año entre el cierre y la presentación."""
     if fyr and fp in ("Q1", "Q2", "Q3", "Q4"):
+        if filed:
+            lag = days(end, filed)
+            if lag > 200:
+                fyr = int(fyr) - round((lag - 45) / 365)
         return f"FY{fyr}{fp}"
     y, m = int(end[:4]), int(end[5:7])
     return f"CY{y}Q{(m - 1) // 3 + 1}"
+
+
+def reetiqueta(sim):
+    """Fase 28: aplica la corrección de label() a la caché ya guardada (columna 9; cierre en 0, presentación en 1)."""
+    n = 0
+    for x in sim.values():
+        for row in x.get("q") or []:
+            m = re.match(r"^FY(\d{4})(Q[1-4])$", str(row[9] or "")) if len(row) > 9 else None
+            if m and row[1]:
+                nuevo = label(int(m.group(1)), m.group(2), row[0], row[1])
+                if nuevo != row[9]:
+                    row[9] = nuevo
+                    n += 1
+    return n
 
 
 def instant(facts, key, forms=("10-Q", "10-K")):
@@ -318,7 +340,7 @@ def parse_q(facts):
         src = cols["ventas"].get(e) or cols["bn"].get(e)
         eps = v("bpa")
         out.append([e, filed, v("ventas"), v("bn"), v("ebit"), gross, b("activos"), b("patrimonio"),
-                    None if eps is None else round(eps, 4), label(src[2], src[3], e), src[4], cfo[e][0] if e in cfo else None,
+                    None if eps is None else round(eps, 4), label(src[2], src[3], e, src[1]), src[4], cfo[e][0] if e in cfo else None,
                     # 12-14 (fase 9): caja + inversiones a corto, deuda financiera, acciones diluidas medias del trimestre
                     None if b("caja") is None and b("inv_cp") is None else (b("caja") or 0) + (b("inv_cp") or 0),
                     b("deuda"), shq[e][0] if e in shq else None])
@@ -438,6 +460,7 @@ def main():
             break
         if i and i % 200 == 0:
             log("  …", i, "de", len(todo))
+    log(f"Fase 28 · etiquetas de trimestres comparativos corregidas en la caché: {reetiqueta(sim)}")
     out = {"generado": NOW.isoformat(timespec="seconds"), "n": len(sim), "sim": sim}
     json.dump(out, open(os.path.join(DATA, "sec_cache.json"), "w"), separators=(",", ":"))
     json.dump({"generado": NOW.isoformat(timespec="seconds"), "empresas": DIAG}, open(os.path.join(DATA, "sec_diag.json"), "w"), separators=(",", ":"))

@@ -30,7 +30,9 @@ function svgChart(p, F, mur, r) {
   const s = [`<svg viewBox="0 0 ${W} ${Hg}" class="chart" xmlns="http://www.w3.org/2000/svg"><defs>${MARK("ag", "#0f8a5f")}${MARK("ar", "#c0392b")}</defs>`];
   const paso = (hi - lo) > 0 ? 10 ** Math.floor(Math.log10((hi - lo) / 5)) * ([1, 2, 5].find((k) => ((hi - lo) / 5) / (10 ** Math.floor(Math.log10((hi - lo) / 5))) <= k * 1.5) || 10) : 1;
   for (let v = Math.ceil(lo / paso) * paso; v <= hi; v += paso) s.push(`<line x1="${pL}" x2="${W - pR}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" stroke="#eef1f5"/><text x="${W - pR + 4}" y="${(Y(v) + 3).toFixed(1)}" class="ax">${nf(v, v >= 100 ? 0 : 2)}</text>`);
-  let pm = null; T.forEach((t, i) => { if (t.slice(5, 7) !== pm) { s.push(`<text x="${X(i).toFixed(1)}" y="${Hg - 8}" class="ax">${MES[+t.slice(5, 7) - 1]}</text>`); pm = t.slice(5, 7); } });
+  /* fase 28: el primer mes, si empieza a media pantalla de otro, montaba su etiqueta sobre la siguiente («mayjun»): se omite si quedan menos de 24 px */
+  const mk = []; let pm = null; T.forEach((t, i) => { if (t.slice(5, 7) !== pm) { mk.push([X(i), MES[+t.slice(5, 7) - 1]]); pm = t.slice(5, 7); } });
+  mk.forEach(([x, l], k) => { if (k === 0 && mk[1] && mk[1][0] - x < 24) return; s.push(`<text x="${x.toFixed(1)}" y="${Hg - 8}" class="ax">${l}</text>`); });
   if (F.res != null && F.sop != null) s.push(`<rect x="${pL}" y="${Y(F.res).toFixed(1)}" width="${W - pL - pR}" height="${(Y(F.sop) - Y(F.res)).toFixed(1)}" fill="#f4f7fb"/>`);
   const line = (a, col) => `<polyline points="${a.map((v, i) => (v == null ? null : `${X(i).toFixed(1)},${Y(v).toFixed(1)}`)).filter(Boolean).join(" ")}" fill="none" stroke="${col}" stroke-width="1.6"/>`;
   s.push(line(m200, "#8e44ad"), line(m50, "#e67e22"));
@@ -53,7 +55,7 @@ function svgChart(p, F, mur, r) {
   tags.forEach((g) => { const yt = g.yt ?? g.y; s.push(`<line x1="${W - pR}" x2="${W - pR + 30}" y1="${g.y.toFixed(1)}" y2="${yt.toFixed(1)}" stroke="${g.col}"/><rect x="${W - pR + 30}" y="${(yt - 8).toFixed(1)}" width="118" height="16" rx="3" fill="${g.col}"/><text x="${W - pR + 35}" y="${(yt + 4).toFixed(1)}" class="lv">${esc(g.lab)}</text>`); });
   if (ev) { const ie = N + fut.findIndex((x) => x >= ev); if (ie >= N) s.push(`<line x1="${X(ie).toFixed(1)}" x2="${X(ie).toFixed(1)}" y1="${pT}" y2="${Hg - pB}" stroke="#d68910" stroke-dasharray="3 3"/><text x="${(X(ie) - 4).toFixed(1)}" y="${pT + 10}" class="ev" text-anchor="end">Resultados ${fd(ev)}</text>`);
     const ini = new Date(new Date(ev + "T00:00:00Z").getTime() - 30 * 864e5).toISOString().slice(0, 10), io = N + fut.findIndex((x) => x >= ini);
-    if (ini > last && io >= N) s.push(`<line x1="${X(io).toFixed(1)}" x2="${X(io).toFixed(1)}" y1="${pT + 16}" y2="${Hg - pB}" stroke="#d68910" stroke-opacity=".45" stroke-dasharray="1 3"/><text x="${(X(io) - 4).toFixed(1)}" y="${pT + 26}" class="ev2" text-anchor="end">${fd(ini)}: se leen las opciones</text>`); }
+    if (F.opcUS !== false && ini > last && io >= N) s.push(`<line x1="${X(io).toFixed(1)}" x2="${X(io).toFixed(1)}" y1="${pT + 16}" y2="${Hg - pB}" stroke="#d68910" stroke-opacity=".45" stroke-dasharray="1 3"/><text x="${(X(io) - 4).toFixed(1)}" y="${pT + 26}" class="ev2" text-anchor="end">${fd(ini)}: se leen las opciones</text>`); }
   const xp = X(N - 1) + 10, yp = Y(F.P);
   if (F.res != null) s.push(`<line x1="${xp}" y1="${(yp - 4).toFixed(1)}" x2="${xp}" y2="${(Y(F.res) + 4).toFixed(1)}" stroke="#0f8a5f" stroke-width="1.8" marker-end="url(#ag)"/><text x="${xp + 5}" y="${((yp + Y(F.res)) / 2).toFixed(1)}" class="arw g">${pct((F.res / F.P - 1) * 100)}</text>`);
   if (F.sop != null) s.push(`<line x1="${xp}" y1="${(yp + 4).toFixed(1)}" x2="${xp}" y2="${(Y(F.sop) - 4).toFixed(1)}" stroke="#c0392b" stroke-width="1.8" marker-end="url(#ar)"/><text x="${xp + 5}" y="${((yp + Y(F.sop)) / 2 + 4).toFixed(1)}" class="arw r">${pct((F.sop / F.P - 1) * 100)}</text>`);
@@ -71,7 +73,7 @@ function svgBars(c, m) {
     if (m?.ventas?.["0q"]?.[0] > 0) vals.push(["previsto", m.ventas["0q"][0], null]);
   } else {
     const an = c.d?.anual || {}, ys = Object.keys(an).sort().slice(-5);
-    vals = ys.filter((y) => an[y]?.ventas > 0).map((y) => [y, an[y].ventas, an[y].bn != null ? (an[y].bn / an[y].ventas) * 100 : null]);
+    vals = ys.filter((y) => an[y]?.ventas > 0).map((y) => [y, an[y].ventas, (an[y].beneficio_neto ?? an[y].bn) != null ? ((an[y].beneficio_neto ?? an[y].bn) / an[y].ventas) * 100 : null]);   /* fase 28: la clave es beneficio_neto */
   }
   if (!vals.length) return '<div class="note">Sin ventas en la fuente.</div>';
   const W = 340, Hh = 150, mx = Math.max(...vals.map((x) => x[1])) * 1.12, step = Math.min(56, 300 / vals.length), bw = step * 0.68;
@@ -82,7 +84,7 @@ function svgBars(c, m) {
     s.push(`<text x="${(x + bw / 2).toFixed(1)}" y="${(116 - h).toFixed(1)}" class="bv" text-anchor="middle">${nf(v / 1e6, 0)}</text><text x="${(x + bw / 2).toFixed(1)}" y="134" class="ax" text-anchor="middle">${esc(lab)}</text>`);
     if (mg != null) s.push(`<text x="${(x + bw / 2).toFixed(1)}" y="146" class="mg" text-anchor="middle">${nf(mg, 1)} %</text>`);
   });
-  s.push('<text x="0" y="146" class="mg">m. neto</text></svg>');
+  s.push(`${vals.some((x) => x[2] != null) ? '<text x="0" y="146" class="mg">m. neto</text>' : ""}</svg>`);
   return s.join("");
 }
 function svgReac(R, hab) {
@@ -99,18 +101,25 @@ function svgReac(R, hab) {
 }
 /* ---------- puente de valoración en una recta ---------- */
 function svgPuente(E, obj, P, cur) {
-  const pts = [[E.puente.anterior, "#c0392b", "Método anterior", `${nf(E.puente.anterior, 1)}`], [E.S[1].px, "#b9770e", "Nuestro valor hoy", `${nf(E.S[1].px, 1)}`], [P, "#1f2d3d", "Precio", `${nf(P, 1)}`]];
-  if (obj) pts.push([obj.media, "#1f6fb2", "Analistas 12 m", `${nf(obj.media, 1)}`]);
-  const vs = pts.map((x) => x[0]).filter((v) => v > 0), hi = Math.max(...vs) * 1.1, lo = 0;
-  const W = 700, Hh = 150, y0 = 82, x = (v) => 30 + ((Math.max(lo, v) - lo) / (hi - lo)) * (W - 60);
-  const s = [`<svg viewBox="0 0 ${W} ${Hh}" xmlns="http://www.w3.org/2000/svg" class="mini"><defs>${MARK("a2", "#1f2d3d")}${MARK("a3", "#c0392b")}${MARK("a4", "#1f6fb2")}</defs><line x1="30" x2="${W - 30}" y1="${y0}" y2="${y0}" stroke="#c9d3de" stroke-width="2"/>`];
-  pts.forEach(([v, col, a, b], i) => { if (!(v > 0)) return; const ya = i % 2 ? y0 - 44 : y0 - 16; s.push(`<circle cx="${x(v).toFixed(1)}" cy="${y0}" r="6" fill="${col}"/><text x="${x(v).toFixed(1)}" y="${ya - 12}" class="pl" text-anchor="middle" style="fill:${col}">${esc(a)}</text><text x="${x(v).toFixed(1)}" y="${ya}" class="pv" text-anchor="middle">${b} ${esc(cur)}</text>`); });
-  const arc = (a, b, up, col, mk, txt) => { if (!(a > 0) || !(b > 0)) return; const ya = up ? y0 - 8 : y0 + 9, yc = up ? y0 - 70 : y0 + 46; s.push(`<path d="M${(x(a) + 6).toFixed(1)},${ya} Q${((x(a) + x(b)) / 2).toFixed(1)},${yc} ${(x(b) - 6).toFixed(1)},${ya}" fill="none" stroke="${col}" stroke-width="1.5" ${up ? "" : 'stroke-dasharray="4 3"'} marker-end="url(#${mk})"/><text x="${((x(a) + x(b)) / 2).toFixed(1)}" y="${up ? y0 - 56 : y0 + 58}" class="arwb" text-anchor="middle" style="fill:${col}">${esc(txt)}</text>`); };
-  const b = E.S[1].px;
-  arc(E.puente.anterior, b, false, "#1f2d3d", "a2", `año base, margen y consenso: ${sgn(b - E.puente.anterior, 1)} ${cur}`);
-  arc(b, P, false, b < P ? "#c0392b" : "#0f8a5f", "a3", b < P ? `el precio está un ${nf((P / b - 1) * 100, 0)} % por encima` : `el precio está un ${nf((1 - P / b) * 100, 0)} % por debajo`);
-  if (obj) arc(P, obj.media, true, "#1f6fb2", "a4", `${pct((obj.media / P - 1) * 100, 0)} según los analistas`);
-  s.push("</svg>");
+  /* fase 28: etiquetas sin solaparse aunque dos puntos estén cerca (XOM y KO, 27-dic: «Analistas 12 m» encima de «+15 % según
+     los analistas»). Cada etiqueta va en el primer nivel libre; el % de los analistas va en su propia etiqueta. */
+  const pts = [[E.puente.anterior, "#c0392b", "Método anterior", `${nf(E.puente.anterior, 1)} ${cur}`], [E.S[1].px, "#b9770e", "Nuestro valor hoy", `${nf(E.S[1].px, 1)} ${cur}`], [P, "#1f2d3d", "Precio", `${nf(P, 1)} ${cur}`]];
+  if (obj) pts.push([obj.media, "#1f6fb2", "Analistas 12 m", `${nf(obj.media, 1)} ${cur} (${pct((obj.media / P - 1) * 100, 0)})`]);
+  const vs = pts.map((x) => x[0]).filter((v) => v > 0), hi = Math.max(...vs) * 1.08, lo = 0;
+  const W = 700, y0 = 112, x = (v) => 40 + ((Math.max(lo, v) - lo) / (hi - lo)) * (W - 80), cw = 5.6;
+  const libre = (occ, lv, a, b) => !(occ[lv] || []).some(([c, d]) => a < d + 8 && b > c - 8);
+  const coloca = (occ, cx, txt, max) => { const w = txt.length * cw, a = cx - w / 2, b = cx + w / 2; let lv = 0; while (lv < max - 1 && !libre(occ, lv, a, b)) lv++; (occ[lv] = occ[lv] || []).push([a, b]); return lv; };
+  const occA = [], occB = [], top = [], bot = [];
+  pts.filter(([v]) => v > 0).sort((a, b) => a[0] - b[0]).forEach(([v, col, a, b]) => { const lv = coloca(occA, x(v), a.length > b.length ? a : b, 4); top.push({ cx: x(v), col, a, b, ya: y0 - 16 - lv * 26 }); });
+  const arcs = [];
+  const arc = (a, b, col, mk, txt) => { if (!(a > 0) || !(b > 0)) return; const cx = (x(a) + x(b)) / 2, lv = coloca(occB, cx, txt, 3); arcs.push(`<path d="M${(x(a) + (a < b ? 6 : -6)).toFixed(1)},${y0 + 9} Q${cx.toFixed(1)},${y0 + 40} ${(x(b) + (a < b ? -6 : 6)).toFixed(1)},${y0 + 9}" fill="none" stroke="${col}" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#${mk})"/>`); bot.push(`<text x="${cx.toFixed(1)}" y="${y0 + 46 + lv * 14}" class="arwb" text-anchor="middle" style="fill:${col}">${esc(txt)}</text>`); };
+  const bpx = E.S[1].px;
+  arc(E.puente.anterior, bpx, "#1f2d3d", "a2", `año base, margen y consenso: ${sgn(bpx - E.puente.anterior, 1)} ${cur}`);
+  arc(bpx, P, bpx < P ? "#c0392b" : "#0f8a5f", "a3", bpx < P ? `el precio está un ${nf((P / bpx - 1) * 100, 0)} % por encima` : `el precio está un ${nf((1 - P / bpx) * 100, 0)} % por debajo`);
+  const Hh = y0 + 52 + Math.max(0, occB.length - 1) * 14, yT = Math.min(...top.map((t) => t.ya)) - 20, dy = Math.min(0, yT);
+  const s = [`<svg viewBox="0 ${dy} ${W} ${Hh - dy}" xmlns="http://www.w3.org/2000/svg" class="mini"><defs>${MARK("a2", "#1f2d3d")}${MARK("a3", "#c0392b")}${MARK("a4", "#1f6fb2")}</defs><line x1="30" x2="${W - 30}" y1="${y0}" y2="${y0}" stroke="#c9d3de" stroke-width="2"/>`];
+  top.forEach((t) => s.push(`<line x1="${t.cx.toFixed(1)}" x2="${t.cx.toFixed(1)}" y1="${t.ya + 3}" y2="${y0 - 6}" stroke="${t.col}" stroke-opacity=".35"/><circle cx="${t.cx.toFixed(1)}" cy="${y0}" r="6" fill="${t.col}"/><text x="${t.cx.toFixed(1)}" y="${t.ya - 12}" class="pl" text-anchor="middle" style="fill:${t.col}">${esc(t.a)}</text><text x="${t.cx.toFixed(1)}" y="${t.ya}" class="pv" text-anchor="middle">${esc(t.b)}</text>`));
+  s.push(...arcs, ...bot, "</svg>");
   return s.join("");
 }
 
@@ -127,6 +136,12 @@ async function html(sym) {
   const q = c.q || [], L = q[q.length - 1], qa = L ? q.find((x) => Math.abs(new Date(x[0]) - new Date(L[0]) - (-365 * 864e5)) <= 20 * 864e5) : null;
   const gV = L && qa && qa[2] > 0 ? (L[2] / qa[2] - 1) * 100 : null, gB = L && qa && qa[8] > 0 && L[8] != null ? (L[8] / qa[8] - 1) * 100 : null;
   const mn = q.slice(-3).map((x) => (x[3] != null && x[2] ? (x[3] / x[2]) * 100 : null)).filter((x) => x != null);
+  /* fase 28: sin trimestres SEC (Europa, Asia) las tres cifras salen de las cuentas anuales de Yahoo, con su año a la vista
+     (SAN.MC, 27-dic: tres tarjetas vacías «sin trimestres SEC») */
+  const An = Object.entries(c.d?.anual || {}).filter(([, v]) => v && v.ventas > 0).sort(([a], [b]) => a.localeCompare(b)), A1 = An[An.length - 1], A0 = An[An.length - 2];
+  const gpa = (k) => (A1 && A0 && A1[1][k] != null && A0[1][k] > 0 ? (A1[1][k] / A0[1][k] - 1) * 100 : null);
+  const aK = !L && A1 && A0 ? { y: A1[0], y0: A0[0], gV: gpa("ventas"), gB: gpa("bpa") ?? gpa("beneficio_neto"), bTxt: gpa("bpa") != null ? "BPA" : "Beneficio neto",
+    mn: [A0, A1].map(([, v]) => (v.beneficio_neto != null ? (v.beneficio_neto / v.ventas) * 100 : null)), v1: A1[1].ventas, v0: A0[1].ventas } : null;
   const n = (k) => cr.filter((x) => x[1] === k).length;
   const kd = D.cls === "ok" ? "g" : D.cls === "te" ? "a" : "r";
   const verd = `<div class="verd" style="border-color:${kd === "g" ? "#0f8a5f" : kd === "a" ? "#b9770e" : "#c0392b"};background:${kd === "g" ? "#eef8f3" : kd === "a" ? "#fdf6e9" : "#fdf1ef"}"><div class="t ${kd}">DECISIÓN HOY · REGLAS</div><div class="v ${kd}">${esc(D.t.toUpperCase())}</div><div class="s"><b>Por qué:</b> ${D.why}</div></div>`;
@@ -136,21 +151,24 @@ async function html(sym) {
         <div class="fbox tint-g"><b class="h g">${F.rompe != null ? `Si cierra &gt; ${nf(F.rompe, 2)}` : "Sin resistencia en 12 meses"}</b>${F.rompe != null ? `Ruptura válida (o 2 cierres &gt; ${nf(F.res, 2)}). <b>Recalcular</b> el plan; entrar solo con R/R ≥ 3 : 1.` : "No hay objetivo para medir la recompensa."}</div>
         <div class="fbox tint-r"><b class="h r">${F.ultMin != null ? `Si cierra &lt; ${nf(F.ultMin, 2)}` : "Sin mínimo de reacción"}</b>${F.ultMin != null ? "Último mínimo de reacción perdido: tendencia girada; <b>cancelar</b> el escenario alcista o salir si se tiene." : "Sin regla de salida técnica."}</div>
       </div><div class="arr">→</div>
-      <div class="fbox tint-a"><b class="h a">${F.ev.fecha && F.ev.dias >= 0 ? `${fd(F.ev.fecha)} · resultados` : "Resultados"}</b>${F.ev.fecha && F.ev.dias >= 0 ? `${F.ev.dias > 30 ? `Desde el <b>${fd(new Date(new Date(F.ev.fecha + "T00:00:00Z") - 30 * 864e5).toISOString().slice(0, 10))}</b> se leen las opciones.` : "Opciones en lectura."}${F.ev.hab ? ` Si pagan <b>≥ ${nf(F.ev.hab * 1.2, 1)} %</b> (1,2 × su ${nf(F.ev.hab, 1)} % habitual), riesgo del evento <b>alto</b>.` : ""}` : "Sin fecha en la fuente."}</div></div>`;
+      <div class="fbox tint-a"><b class="h a">${F.ev.fecha && F.ev.dias >= 0 ? `${fd(F.ev.fecha)} · resultados` : "Resultados"}</b>${F.ev.fecha && F.ev.dias >= 0 ? `${F.opcUS === false ? `Reacción habitual a resultados: ${F.ev.hab ? `<b>± ${nf(F.ev.hab, 1)} %</b>` : "sin historia suficiente"}. Sin opciones en el screener (solo EE. UU.).` : `${F.ev.dias > 30 ? `Desde el <b>${fd(new Date(new Date(F.ev.fecha + "T00:00:00Z") - 30 * 864e5).toISOString().slice(0, 10))}</b> se leen las opciones.` : "Opciones en lectura."}${F.ev.hab ? ` Si pagan <b>≥ ${nf(F.ev.hab * 1.2, 1)} %</b> (1,2 × su ${nf(F.ev.hab, 1)} % habitual), riesgo del evento <b>alto</b>.` : ""}`}` : "Sin fecha en la fuente."}</div></div>`;
   const kpi = (l, v, d, k) => `<div class="kpi tint-${k}"><div class="l">${l}</div><div class="v ${k === "b" ? "b" : k === "a" ? "a" : k === "r" ? "r" : "g"}">${v}</div><div class="d">${d}</div></div>`;
   const kpis = `<div class="kpis">
-      ${kpi(L ? `Ventas ${esc(Z.qLabel(L))} interanual` : "Ventas", pct(gV), L ? `${big(L[2], r.moneda_fin || r.moneda)}${qa ? ` frente a ${big(qa[2], r.moneda_fin || r.moneda)}` : ""}` : "sin trimestres SEC", gV == null ? "b" : gV >= 0 ? "g" : "r")}
+      ${aK ? kpi(`Ventas ${aK.y} interanual`, pct(aK.gV), `${big(aK.v1, r.moneda_fin || r.moneda)} frente a ${big(aK.v0, r.moneda_fin || r.moneda)} · cuentas anuales`, aK.gV == null ? "b" : aK.gV >= 0 ? "g" : "r")
+        : kpi(L ? `Ventas ${esc(Z.qLabel(L))} interanual` : "Ventas", pct(gV), L ? `${big(L[2], r.moneda_fin || r.moneda)}${qa ? ` frente a ${big(qa[2], r.moneda_fin || r.moneda)}` : ""}` : "sin cuentas", gV == null ? "b" : gV >= 0 ? "g" : "r")}
       <div class="ka">→</div>
-      ${kpi("BPA diluido interanual", pct(gB), gB != null && gV != null ? `crece ${gB > gV ? "<b>más</b>" : "<b>menos</b>"} que las ventas` : "—", gB == null ? "b" : gB >= 0 ? "g" : "r")}
+      ${aK ? kpi(`${aK.bTxt} ${aK.y} interanual`, pct(aK.gB), aK.gB != null && aK.gV != null ? `crece ${aK.gB > aK.gV ? "<b>más</b>" : "<b>menos</b>"} que las ventas` : "—", aK.gB == null ? "b" : aK.gB >= 0 ? "g" : "r")
+        : kpi("BPA diluido interanual", pct(gB), gB != null && gV != null ? `crece ${gB > gV ? "<b>más</b>" : "<b>menos</b>"} que las ventas` : "—", gB == null ? "b" : gB >= 0 ? "g" : "r")}
       <div class="ka">⇢</div>
-      ${kpi("Margen neto", mn.length >= 2 ? `${nf(mn[0], 1)} → ${nf(mn[mn.length - 1], 1)} %` : "—", mn.length >= 2 ? (mn[mn.length - 1] < mn[0] ? "baja en los últimos trimestres" : "sube o se mantiene") : "sin trimestres", mn.length >= 2 && mn[mn.length - 1] < mn[0] ? "a" : "g")}
-      <div style="margin-left:9px">${kpi("Analistas · 12 meses", obj ? `${nf(obj.media, 0)}` : "—", obj ? `${pct(obj.up, 0)} · no es valor propio` : "sin objetivo fiable", "b")}</div>
+      ${aK && aK.mn[0] != null && aK.mn[1] != null ? kpi("Margen neto", `${nf(aK.mn[0], 1)} → ${nf(aK.mn[1], 1)} %`, `${aK.y0} → ${aK.y}: ${aK.mn[1] < aK.mn[0] ? "baja" : "sube o se mantiene"}`, aK.mn[1] < aK.mn[0] ? "a" : "g")
+        : kpi("Margen neto", mn.length >= 2 ? `${nf(mn[0], 1)} → ${nf(mn[mn.length - 1], 1)} %` : "—", mn.length >= 2 ? (mn[mn.length - 1] < mn[0] ? "baja en los últimos trimestres" : "sube o se mantiene") : "sin cuentas", mn.length >= 2 && mn[mn.length - 1] < mn[0] ? "a" : "g")}
+      <div style="margin-left:9px">${kpi("Analistas · 12 meses", obj ? `${nf(obj.media, 0)} <span style="font-size:11px">${esc(cur)}</span>` : "—", obj ? `${pct(obj.up, 0)} · su objetivo, no el nuestro` : "sin objetivo fiable", "b")}</div>
       <div style="margin-left:9px">${kpi("Riesgo · peor crisis", wR?.v != null ? pct(wR.v, 0) : "—", wR ? `${esc(wR.e.etiqueta || wR.e.nombre)}${TR ? ` · tamaño máx. ${nf(TR.p * 100, 1)} %` : ""}` : "sin stress test", "r")}</div></div>`;
   const b = E ? E.S[1] : null;
   const cards = `<div class="cols3">
       <div class="card"><div class="tag">Negocio</div>${esc(secES(r.sector))}${r.industria ? ` · ${esc(r.industria)}` : ""}.${CV["0y"] ? ` Ventas del año en curso previstas: <b>${big(m.ventas["0y"][0], r.moneda_fin || r.moneda)} (${pct(CV["0y"].g)})</b>.` : ""}${CV["+1y"] ? ` El año siguiente, ${pct(CV["+1y"].g)}.` : ""}</div>
       <div class="card"><div class="tag">Valoración</div>${b && b.px > 0 ? `Escenario base <b>${nf(b.px, 2)} ${esc(cur)}</b> (${pct(b.up, 0)} frente al precio). ${esc(HL?.l ? `Largo plazo: ${HL.l}.` : "")}` : esc(E?.na || "Sin valoración por flujo de caja.")}</div>
-      <div class="card"><div class="tag">Técnico (Murphy)</div>Tendencia diaria <b class="${F.diaria === "alcista" ? "g" : F.diaria === "bajista" ? "r" : ""}">${esc(F.diaria || "—")}</b>, semanal <b class="${F.semanal === "alcista" ? "g" : F.semanal === "bajista" ? "r" : ""}">${esc(F.semanal || "—")}</b>.${mur?.fr_indice ? ` Fuerza relativa <b class="${mur.fr_indice.sube ? "g" : "r"}">${mur.fr_indice.sube ? "mejor" : "peor"}</b> que su índice (${pct(mur.fr_indice.c3m)} en 3 meses).` : ""}${mur?.rsi?.div ? ` Divergencia ${esc(mur.rsi.div.tipo)} ${mur.rsi.div.confirmada ? "confirmada" : "sin confirmar"}.` : ""}</div></div>`;
+      <div class="card"><div class="tag">Técnico (Murphy)</div>Tendencia diaria <b class="${F.diaria === "alcista" ? "g" : F.diaria === "bajista" ? "r" : ""}">${esc(F.diaria || "—")}</b>, semanal <b class="${F.semanal === "alcista" ? "g" : F.semanal === "bajista" ? "r" : ""}">${esc(F.semanal || "—")}</b>.${mur?.fr_indice ? ` Fuerza relativa frente a su índice <b class="${mur.fr_indice.sube ? "g" : "r"}">${mur.fr_indice.sube ? "al alza" : "a la baja"}</b> (línea ${mur.fr_indice.sube ? "sobre" : "bajo"} su media de 50 sesiones; ${pct(mur.fr_indice.c3m)} frente al índice en 3 meses).` : ""}${mur?.rsi?.div ? ` Divergencia ${esc(mur.rsi.div.tipo)} ${mur.rsi.div.confirmada ? "confirmada" : "sin confirmar"}.` : ""}</div></div>`;
   const legend = `<div class="leg"><span><i style="background:#e67e22"></i>Media 50</span><span><i style="background:#8e44ad"></i>Media 200</span><span><i style="background:#1f6fb2"></i>Resistencia${mur?.resistencia ? `: ${mur.resistencia.cambio_papel ? "antiguo mínimo" : "máximo"} del ${fd(mur.resistencia.fecha)}` : ""}</span><span><i style="background:#c0392b"></i>Soporte${mur?.soporte ? `: ${mur.soporte.cambio_papel ? "antiguo máximo" : "mínimo"} del ${fd(mur.soporte.fecha)}` : ""}</span><span><i style="background:#0f8a5f"></i>Ruptura válida = resistencia + 3 %</span></div>`;
   const head = (k, h, rr) => `<div class="hd"><div><div class="k">${k}</div><h1>${h}</h1></div><div class="hr">${rr}</div></div>`;
   const foot = (t, i) => `<div class="ft"><span>${t}</span><span>${i} / 4</span></div>`;
@@ -166,7 +184,7 @@ async function html(sym) {
       <tr><td>Crecimiento</td><td>${E.cons?.g1 != null ? `año 1 ${pct(E.cons.g1)} (consenso) → ${pct(E.gBase)} en el año 5` : `${pct(E.gBase)} 5 años (su historia)`}</td><td class="n ${cl(E.puente.consenso)}">${sgn(E.puente.consenso, 2)}</td></tr>
       <tr><td>Tasa de descuento</td><td>WACC ${nf(E.k, 1)} % (beta ${nf(E.beta, 2)})</td><td class="n">—</td></tr>
       <tr><td>Pagos en acciones</td><td>${E.sbc ? `${nf(E.sbc.pct, 1)} % de las ventas, como gasto` : "sin dato: no se restan"}</td><td class="n">—</td></tr></tbody></table>
-      <div class="note" style="margin-top:4px">${E.ciclico ? "<b>Valor cíclico:</b> su historia mide el ciclo y el valor depende de en qué punto esté. " : ""}${E.gi?.g != null ? `El precio pide crecer un <b>${pct(E.gi.g)}</b> al año 5 años desde el año base (su historia: ${pct(E.cg)}).` : ""} Escenarios por reglas, no precio objetivo.</div>` : `<div class="note">${esc(E?.na || "Sin valoración por flujo de caja.")}</div>`;
+      <div class="note" style="margin-top:4px">${E.ciclico ? "<b>Valor cíclico:</b> su historia mide el ciclo y el valor depende de en qué punto esté. " : ""}${E.gi?.g != null ? `El precio pide crecer un <b>${pct(E.gi.g)}</b> al año 5 años desde el año base; la valoración espera ${pct(F.largo?.gm)} (su historia: ${pct(E.cg)}).` : ""} Escenarios por reglas, no precio objetivo.</div>` : `<div class="note">${esc(E?.na || "Sin valoración por flujo de caja.")}</div>`;
   const ventasT = ["0q", "0y", "+1y"].filter((k) => CV[k]).map((k) => `<tr><td>${k === "0q" ? "Trimestre en curso" : k === "0y" ? "Año en curso" : "Año siguiente"}</td><td class="n">${big(m.ventas[k][0], r.moneda_fin || r.moneda)}</td><td class="n ${cl(CV[k].g)}">${pct(CV[k].g)}</td></tr>`).join("");
   const rv = m?.rev?.["+1y"];
   const mk = `<div class="card tint-b"><div class="tag">Qué espera el mercado</div>${obj ? `<div class="big b">${nf(obj.media, 2)} ${esc(cur)} <span style="font-size:10px">(${pct(obj.up, 0)})</span></div>${m?.obj?.n ? `${m.obj.n} analistas · ` : ""}rango ${nf(m?.obj?.min, 0)}-${nf(m?.obj?.max, 0)}` : "Sin objetivo fiable de los analistas."}${m?.obj?.reparto ? `<br>Recomendaciones: <b>${m.obj.reparto[0] || 0}</b> compra fuerte · <b>${m.obj.reparto[1] || 0}</b> compra · <b>${m.obj.reparto[2] || 0}</b> mantener · <b>${(m.obj.reparto[3] || 0) + (m.obj.reparto[4] || 0)}</b> venta` : ""}${rv?.actual != null ? `<br>BPA del año siguiente ${nf(rv.actual, 2)}, revisado <b class="${cl(rv.r90)}">${pct(rv.r90)}</b> en 90 días` : ""}${r.per > 0 ? `<br>Precio / beneficio: <b>${nf(r.per, 1)}×</b> pasado${r.per_fwd > 0 ? ` → <b>${nf(r.per_fwd, 1)}×</b> previsto` : ""}` : ""}</div>`;
@@ -181,7 +199,7 @@ async function html(sym) {
   const altT = `<table><thead><tr><th>Alternativa</th><th>Qué haría falta</th><th>Decisión</th></tr></thead><tbody>${D.alt.map(([a, bb, cc]) => `<tr><td><b>${esc(a)}</b></td><td>${bb}</td><td>${pill(cc, cc === "Elegida" ? "g" : cc === "Descartada" ? "r" : cc === "Condicionada" || cc === "Pendiente" || cc === "Alternativa" ? "a" : "n")}</td></tr>`).join("")}</tbody></table>`;
   const evIni = F.ev.fecha ? new Date(new Date(F.ev.fecha + "T00:00:00Z") - 30 * 864e5).toISOString().slice(0, 10) : null;
   const tl = `<div class="tl"><div class="fbox tint-b"><b class="h b">Hoy · ${fd(new Date().toISOString().slice(0, 10))}</b>${M.est ? `Lectura fiable: ${esc(M.est)}.` : esc(M.motivo || "sin lectura")}</div><div class="arr">→</div>
-      <div class="fbox tint-a"><b class="h a">${evIni ? `Desde el ${fd(evIni)}` : "Ventana de lectura"}</b>Movimiento que pagan las opciones (straddle en el dinero) y probabilidades por precio.</div><div class="arr">→</div>
+      <div class="fbox tint-a">${M.noUS ? '<b class="h a">Sin lectura</b>La cadena de opciones solo se lee para valores de EE. UU.: el riesgo del evento se mide solo con su reacción habitual.' : `<b class="h a">${evIni ? `Desde el ${fd(evIni)}` : "Ventana de lectura"}</b>Movimiento que pagan las opciones (straddle en el dinero) y probabilidades por precio.`}</div><div class="arr">→</div>
       <div class="fbox tint-r"><b class="h r">${F.ev.fecha ? fd(F.ev.fecha) : "Resultados"}</b>Resultados. Reacción habitual: <b>${F.ev.hab ? `± ${nf(F.ev.hab, 1)} %` : "sin historia suficiente"}</b>${R.length ? ` (mediana de ${R.length})` : ""}.</div></div>`;
   const thr = F.ev.hab ? `<table><tbody><tr><td>${pill("alta", "r")}</td><td>≥ <b>${nf(F.ev.hab * 1.2, 1)} %</b></td><td>1,2 × lo habitual: opciones <b>caras</b>.</td></tr><tr><td>${pill("moderada", "a")}</td><td>${nf(F.ev.hab * 0.8, 1)}-${nf(F.ev.hab * 1.2, 1)} %</td><td>En línea con su historia.</td></tr><tr><td>${pill("baja", "g")}</td><td>≤ <b>${nf(F.ev.hab * 0.8, 1)} %</b></td><td>0,8 × lo habitual: opciones <b>baratas</b>.</td></tr></tbody></table>` : '<div class="note">Sin previsión: hacen falta 4 reacciones previas.</div>';
   const NAT = ["bajista", "neutral", "alcista"].map((d) => `<div class="rl">${d}</div>${["baja", "moderada", "alta"].map((v) => { const on = M.dir === d && (M.vol === v || (!M.vol && false)); const t = { "bajista|baja": "Vertical bajista a débito", "bajista|moderada": "No operar (sin cortos)", "bajista|alta": "Vertical bajista a crédito", "neutral|baja": "Comprar straddle", "neutral|moderada": "No operar", "neutral|alta": "Comprar mariposa", "alcista|baja": "Vertical alcista a débito", "alcista|moderada": "Solo la acción", "alcista|alta": "Vertical alcista a crédito" }[`${d}|${v}`]; return `<div class="${on ? "tint-g" : M.dir === d ? "tint-b" : "tint-a"}" style="${on ? "border:2px solid #0f8a5f" : M.dir === d ? "border:1px solid #1f6fb2" : ""}">${t}${on ? " ◀" : ""}</div>`; }).join("")}`).join("");
@@ -189,9 +207,9 @@ async function html(sym) {
   const p3 = `<section class="pg">${head(`${esc(r.sym)} · ${nom}`, "Estrategia y opciones", "el motor compara alternativas y puede no operar")}
     <div class="bd"><div class="card"><h2><span class="n">4</span> Alternativas evaluadas hoy <small>fase 25</small></h2>${altT}<div class="note" style="margin-top:4px">${D.tengo}</div></div>
       <div class="card"><h2><span class="n">5</span> Opciones · resultados <small>Natenberg, ap. D, p. 454</small></h2>${tl}
-        <div class="row" style="margin-top:7px"><div><div class="tag">Cómo se leerá el movimiento implícito</div>${thr}<div style="margin-top:6px">${svgReac(R, F.ev.hab)}</div></div>
+        <div class="row" style="margin-top:7px"><div><div class="tag">${M.noUS ? "Reacciones a resultados" : "Cómo se leerá el movimiento implícito"}</div>${M.noUS ? "" : thr}<div style="margin-top:6px">${svgReac(R, F.ev.hab)}</div></div>
           <div><div class="tag">Mapa dirección × volatilidad · riesgo definido</div><div class="mat" style="grid-template-columns:70px 1fr 1fr 1fr"><div></div><div class="hdc">Baja</div><div class="hdc">Moderada</div><div class="hdc">Alta</div>${NAT}</div>
-            <div class="note" style="margin-top:5px">→ Con la tendencia <b>${esc(M.dir)}</b>, ${esc(r.sym)} va en esa fila; ${M.vol ? `la volatilidad <b>${esc(M.vol)}</b> (${nf(M.k, 2)} veces lo habitual) da: <b>${esc(M.est)}</b> — ${esc(M.det || "")}; ${esc(M.riesgo || "")}.` : "la columna la decidirá el movimiento implícito cuando se lea."} Sin ventaja demostrada.</div></div></div></div>
+            <div class="note" style="margin-top:5px">→ Con la tendencia <b>${esc(M.dir)}</b>, ${esc(r.sym)} va en esa fila; ${M.vol ? `la volatilidad <b>${esc(M.vol)}</b> (${nf(M.k, 2)} veces lo habitual) da: <b>${esc(M.est)}</b> — ${esc(M.det || "")}; ${esc(M.riesgo || "")}.` : M.noUS ? "la columna no se puede decidir: sin opciones para este valor en el screener." : "la columna la decidirá el movimiento implícito cuando se lea."} Sin ventaja demostrada.</div></div></div></div>
       <div class="card"><h2><span class="n">6</span> Calendario de vigilancia</h2>${calT}</div>
       <div class="card tint-a"><h2>Qué cancela cualquier plan</h2>Cierre por debajo del último mínimo de reacción${F.ultMin != null ? ` (${nf(F.ultMin, 2)})` : ""}, resultados o guía que rebajen el crecimiento previsto, datos de precio con más de 5 días o imposibilidad de fijar una pérdida máxima.${TR ? ` <b>Tamaño máximo por riesgo: ${nf(TR.p * 100, 1)} % de la cartera</b> (límite: ${esc(TR.lim)}).` : ""}</div></div>
     ${foot("Opciones: cadena de Yahoo, straddle en el dinero (Natenberg) · técnico: Murphy, caps. 4, 9, 10 y 16 · Claude no ejecuta operaciones", 3)}</section>`;
@@ -202,7 +220,7 @@ async function html(sym) {
       <tr><td>Retroceso</td><td>${mur.retro ? `${nf(mur.retro.pct, 0)} % · ${esc(mur.retro.zona)}` : "—"}</td><td class="note">cap. 4, p. 112</td></tr>
       <tr><td>RSI 14</td><td>${nf(mur.rsi?.v, 1)} · umbrales ${mur.rsi?.alto}/${mur.rsi?.bajo}</td><td class="note">cap. 10, p. 266</td></tr>
       <tr><td>Divergencia</td><td>${mur.rsi?.div ? pill(`${mur.rsi.div.tipo} ${mur.rsi.div.confirmada ? "confirmada" : "sin confirmar"}`, mur.rsi.div.tipo === "alcista" ? "g" : "r") : "ninguna en 60 días"}</td><td class="note">cap. 10, pp. 266-269</td></tr>
-      <tr><td>Fuerza relativa</td><td>${mur.fr_indice ? `índice ${mur.fr_indice.sube ? "mejor" : "peor"} (${pct(mur.fr_indice.c3m)})` : "—"}${mur.fr_sector ? ` · sector ${mur.fr_sector.sube ? "mejor" : "peor"} (${pct(mur.fr_sector.c3m)})` : ""}</td><td class="note">cap. 17, pp. 446-447</td></tr></tbody></table>` : '<div class="note">Sin lectura de Murphy.</div>';
+      <tr><td>Fuerza relativa</td><td>${mur.fr_indice ? `índice ${mur.fr_indice.sube ? "al alza" : "a la baja"} (${pct(mur.fr_indice.c3m)} en 3 m)` : "—"}${mur.fr_sector ? ` · sector ${mur.fr_sector.sube ? "al alza" : "a la baja"} (${pct(mur.fr_sector.c3m)} en 3 m)` : ""}</td><td class="note">cap. 17, pp. 446-447</td></tr></tbody></table>` : '<div class="note">Sin lectura de Murphy.</div>';
   const rows = (o.rows || []).filter((x) => x.v != null).sort((a2, b2) => a2.v - b2.v).slice(0, 5);
   const riskT = rows.length ? `<table><thead><tr><th>Escenario</th><th class="n">${esc(r.sym)}</th><th class="n">Su bolsa</th><th>Veredicto</th></tr></thead><tbody>${rows.map((x) => `<tr><td>${esc(x.e.etiqueta || x.e.nombre)}</td><td class="n ${cl(x.v)}">${pct(x.v, 0)}</td><td class="n">${pct(x.ref, 0)}</td><td>${pill(x.ver || "—", x.ver === "Rompe" ? "r" : x.ver === "Tensión" ? "a" : "g")}</td></tr>`).join("")}</tbody></table>` : '<div class="note">Sin stress test.</div>';
   const SEMK = { bien: ["bien", "g"], neutro: ["neutro", "n"], ojo: ["vigilar", "a"], mal: ["mal", "r"], sd: ["s. d.", "n"] };

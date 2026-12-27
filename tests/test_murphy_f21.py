@@ -141,13 +141,13 @@ txt = lambda h: re.sub(r"<[^>]+>", "", h)  # noqa: E731
 
 def test_front_frase_de_murphy():
     t = txt(js(f"lecTecnico({{veredicto:'Neutral', sobre_mm200:true}}, {json.dumps(EJ)}, 'USD')"))
-    assert t.startswith("Técnico neutral, con el precio sobre su media de 200 sesiones.")
+    assert t.startswith("Según Murphy") and "Señal corta del screener (medias y RSI): neutral, con el precio sobre su media de 200 sesiones." in t
     assert "tendencia diaria es mixta y la semanal bajista" in t
     assert "soporte 335,81" in t and "resistencia 356,43" in t and "antiguo mínimo del 2026-07-02" in t
     assert "cierre sobre 367,12 USD" in t and "intradía no basta" in t
     assert "76 %" in t and "más de dos tercios" in t
     assert "RSI 56, sin extremos (umbrales 70/30)" in t
-    assert "mejor que el S&P 500 (+11,4 % en 3 meses) y peor que su sector (−2,0 % en 3 meses)" in t
+    assert "frente al S&P 500 al alza (línea sobre su media de 50 sesiones; +11,4 % en 3 meses) y frente a su sector a la baja (línea bajo su media de 50 sesiones; −2,0 % en 3 meses)" in t
     assert t.endswith("Sin ventaja demostrada.")
 
 

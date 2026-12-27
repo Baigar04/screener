@@ -637,6 +637,31 @@ def resultados_pendientes(f, hoy):
     return False
 
 
+MULT_PRECIO = ("per", "per_fwd", "ps", "pb", "mcap")
+AJUSTE_MULT = {"ajustados": 0, "sin precio de referencia": 0, "fuera de rango": 0}
+
+
+def ajusta_multiplos(r, f):
+    """Fase 28: los múltiplos de Yahoo (PER, PER previsto, precio/ventas, precio/valor contable, capitalización) se calculan al
+    precio del día en que se pidió la ficha, que en la caché puede tener hasta 5 días; el informe usa el cierre publicado (TER,
+    27-dic: PER 27,3 y 19,6 con el precio de días antes frente a 25,3 y 18,1 al cierre). Se llevan al mismo precio: múltiplo ×
+    precio / precio de referencia. Referencia: el precio guardado con la ficha o, si es antigua, capitalización / acciones. Si
+    la relación sale de 0,6-1,6 (moneda o clase de acción distinta) no se toca."""
+    px = r.get("precio")
+    ref = f.get("px_fund") or (f["mcap"] / f["acciones"] if f.get("mcap") and f.get("acciones") else None)
+    if not px or not ref:
+        AJUSTE_MULT["sin precio de referencia"] += 1
+        return
+    k = px / ref
+    if not 0.6 <= k <= 1.6:
+        AJUSTE_MULT["fuera de rango"] += 1
+        return
+    for c in MULT_PRECIO:
+        if isinstance(r.get(c), (int, float)):
+            r[c] = jnum(r[c] * k, 0 if c == "mcap" else 2)
+    AJUSTE_MULT["ajustados"] += 1
+
+
 def fundamentals(sym):
     t = yf.Ticker(sym)
     info = t.info or {}
@@ -693,6 +718,7 @@ def fundamentals(sym):
         "anual": dict(sorted(annual.items())[-5:]),
         "ern": earnings_hist(t, info.get("exchangeTimezoneName")),
         "fecha_fund": NOW.strftime("%Y-%m-%d"),
+        "px_fund": jnum(info.get("currentPrice") or info.get("regularMarketPrice"), 4),   # fase 28: precio al que Yahoo calculó los múltiplos
         # para el DCF inverso de la ficha de tesis
         "moneda_fin": info.get("financialCurrency"), "acciones": jnum(info.get("sharesOutstanding"), 0),
         "caja": jnum(info.get("totalCash"), 0), "deuda": jnum(info.get("totalDebt"), 0), "fcf_ttm": jnum(info.get("freeCashflow"), 0),
@@ -1119,6 +1145,7 @@ def main():
             fr_t = raw.get(s, frames[s])
             tec, s50, s200 = technical(fr_t)
             r.update(tec)
+            ajusta_multiplos(r, f)
             # fase 21: lectura de Murphy (niveles por pivotes, retrocesos, RSI con su umbral, divergencias, fuerza relativa)
             try:
                 ref = IDXC.get("SP") if "." not in s else IDXC.get("SX") if r["region"] == "Europa" else None
@@ -1201,6 +1228,7 @@ def main():
             r["mcap_usd"] = jnum(r["acciones"] * r["precio"] * fx[c], 0)
         elif r.get("mcap") and ("_mc_" + c in fx or c == "USD"):
             r["mcap_usd"] = jnum(r["mcap"] * fx.get("_mc_" + c, 1.0), 0)
+    log(f"Fase 28 · múltiplos llevados al precio de cierre: {AJUSTE_MULT}")
     uk = next((r for r in rows if r.get("moneda") == "GBp" and r.get("acciones") and r.get("precio") and r.get("mcap")), None)
     if uk:
         log("  Control GBp", uk["sym"], "mcap Yahoo", uk["mcap"], "· acciones×precio/100", round(uk["acciones"] * uk["precio"] / 100))

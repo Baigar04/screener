@@ -1239,6 +1239,46 @@ def pdf_f27(pg, base):
     check("27: PDF comprobado en al menos 3 valores de sectores distintos", hechos >= 3, str(hechos))
 
 
+def revision_f28(pg, base):
+    """Fase 28 · revisión como analista: lo que se corrigió leyendo informes con datos reales no vuelve. En el PDF de valores de
+    regiones y sectores distintos: sin promesa de opciones fuera de EE. UU.; sin tarjetas vacías por falta de trimestres SEC; un
+    solo técnico (lista = Murphy); ningún número con guion en lugar de signo menos; etiquetas del puente sin solaparse; y en bancos
+    no se lee la caja operativa."""
+    import re as _re
+    b = pg.context.browser
+    hechos = 0
+    for sym in ("SAN.MC", "ASML.AS", "JPM", "TER", "KO"):
+        pg.goto(base + "#/empresa/" + sym)
+        try:
+            pg.wait_for_selector("#view .dc #fdec", timeout=60000)
+        except Exception:  # noqa: BLE001
+            continue
+        pg.wait_for_timeout(3500)
+        h = pg.evaluate(f"window.SCRInformePDF.html({sym!r}).catch((e) => 'ERR ' + e.message)")
+        if h.startswith("ERR"):
+            check(f"28 {sym}: genera el PDF", False, h[:120]); continue
+        F = pg.evaluate("(() => { const F = window.SCRConclusion.HZ.F; return { opcUS: F.opcUS, diaria: F.diaria, semanal: F.semanal }; })()")
+        p2 = b.new_page()
+        p2.set_content(h)
+        p2.wait_for_timeout(300)
+        txt = p2.evaluate("document.body.innerText")
+        solapes = p2.evaluate("""() => { const out = []; document.querySelectorAll('svg').forEach((sv) => { const t = [...sv.querySelectorAll('text.pl, text.pv, text.arwb')].map((e) => e.getBoundingClientRect()).filter((r) => r.width);
+            for (let i = 0; i < t.length; i++) for (let j = i + 1; j < t.length; j++) { const a = t[i], c = t[j]; if (a.left < c.right - 1 && c.left < a.right - 1 && a.top < c.bottom - 1 && c.top < a.bottom - 1) out.push(i + '-' + j); } }); return out; }""")
+        p2.close()
+        if F["opcUS"] is False:
+            check(f"28 {sym}: fuera de EE. UU. no se promete leer opciones", "se leen las opciones" not in txt and "primera lectura de opciones" not in txt)
+        check(f"28 {sym}: sin tarjetas vacías por falta de trimestres SEC", "sin trimestres SEC" not in txt)
+        if F["diaria"] and F["semanal"]:
+            check(f"28 {sym}: un solo técnico (la lista usa la lectura de Murphy)", f"Murphy: diaria {F['diaria']}, semanal {F['semanal']}" in txt)
+        malos = _re.findall(r"(?<![\w/.-])-\d+,\d", txt)
+        check(f"28 {sym}: ningún número con guion en lugar de signo menos", not malos, str(malos[:3]))
+        check(f"28 {sym}: etiquetas del puente sin solaparse", not solapes, str(solapes[:3]))
+        if sym == "JPM":
+            check("28 JPM: en bancos no se lee la caja operativa", "caja operativa cubre" not in txt and "caja operativa es negativa" not in txt)
+        hechos += 1
+    check("28: revisión comprobada en al menos 4 valores", hechos >= 4, str(hechos))
+
+
 def europa_f13(pg, base):
     """Fase 13: un valor europeo con cuentas ESEF muestra la tabla y su historia de múltiplos anual."""
     pg.goto(base + "#/hoy")
@@ -1362,7 +1402,7 @@ def main():
         errs = []
         where = ["inicio"]
         pg.on("pageerror", lambda e: errs.append(f"{where[0]}: {e}"))
-        for fn in (fichas, navegacion, movil, fase2, tanda2, fase5, fase6, fase7, fase9, diseno1, diseno3, ranking, grafico, riesgo, geopolitica, escenarios, r1, r2, r3, r4, radar, contagio, ra4, fuentes, interfaz_f4, interfaz_f5, riesgo_f6, anchos, cartera_n, multiplos_f9, robustez_f10, area_vieja, europa_f13, informe_15a, stress_f16, mercado_f17, opciones_f18, lectura_f19, valoracion_f20, murphy_f21, conclusion_f22, datos_f23, valoracion_f24, decision_f25, pdf_f27):
+        for fn in (fichas, navegacion, movil, fase2, tanda2, fase5, fase6, fase7, fase9, diseno1, diseno3, ranking, grafico, riesgo, geopolitica, escenarios, r1, r2, r3, r4, radar, contagio, ra4, fuentes, interfaz_f4, interfaz_f5, riesgo_f6, anchos, cartera_n, multiplos_f9, robustez_f10, area_vieja, europa_f13, informe_15a, stress_f16, mercado_f17, opciones_f18, lectura_f19, valoracion_f20, murphy_f21, conclusion_f22, datos_f23, valoracion_f24, decision_f25, pdf_f27, revision_f28):
             try:
                 fn(pg, base)
             except Exception as e:  # noqa: BLE001

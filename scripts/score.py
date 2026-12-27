@@ -7,6 +7,7 @@ La nota final se combina en la web con los pesos que elija el usuario; aquí se 
 """
 import bisect
 import json
+import time
 import os
 from datetime import datetime, timezone
 
@@ -40,13 +41,18 @@ def load(name, required=True):
     return None
 
 
-def remote(name):
+def remote(name, intentos=3):
+    """Último fichero publicado. Fase 28: hasta 3 intentos (60 s cada uno); un fallo puntual de red (27-dic) dejaba el histórico
+    semanal en 1 semana y solo lo salvaba la validación."""
     import urllib.request
-    try:
-        with urllib.request.urlopen(SITE + "data/" + name, timeout=30) as r:
-            return json.loads(r.read())
-    except Exception:  # noqa: BLE001
-        return None
+    for i in range(intentos):
+        try:
+            with urllib.request.urlopen(SITE + "data/" + name, timeout=60) as r:
+                return json.loads(r.read())
+        except Exception as e:  # noqa: BLE001
+            print(f"  {name}: intento {i + 1} de {intentos} fallido ({str(e)[:80]})", flush=True)
+            time.sleep(5 * (i + 1))
+    return None
 
 
 def pct_ranks(pairs):
@@ -295,7 +301,9 @@ def main():
     top = sorted([s for s in tot if tot[s] is not None], key=lambda s: -tot[s])[:20]
 
     # registro semanal del top 20 y su resultado posterior
-    hist = remote("score_hist.json") or load("score_hist.json", False) or {"semanas": []}
+    hist = remote("score_hist.json") or load("score_hist.json", False)
+    hist_ok = hist is not None   # fase 28: sin el histórico publicado no se escribe uno nuevo de 1 semana encima
+    hist = hist or {"semanas": []}
     price = {r["sym"]: r.get("precio") for r in rows}
     last = hist["semanas"][-1]["fecha"] if hist["semanas"] else None
     if not last or (NOW - datetime.fromisoformat(last)).days >= 7:
@@ -339,7 +347,10 @@ def main():
                "metodo": "Cada factor es el percentil (0-100) del valor dentro de su sector; momentum y smart money, dentro de todo el universo. "
                          "Un veredicto técnico bajista limita la nota a 60. Sin al menos 3 de los 4 factores básicos (calidad, valor, crecimiento, momentum) no hay nota. El encaje macro es una heurística de rotación sectorial según el régimen de EE. UU."},
               open(os.path.join(DATA, "score.json"), "w"), ensure_ascii=False, separators=(",", ":"))
-    json.dump(hist, open(os.path.join(DATA, "score_hist.json"), "w"), separators=(",", ":"))
+    if hist_ok:
+        json.dump(hist, open(os.path.join(DATA, "score_hist.json"), "w"), separators=(",", ":"))
+    else:
+        print("  score_hist.json: no se pudo leer el publicado; no se reescribe (se conserva el último válido)", flush=True)
     print("Puntuación: valores", len(out), "· top 5:", [(s, tot[s]) for s in top[:5]], "· semanas registradas:", len(hist["semanas"]),
           "· señales evaluadas:", len(sig), "· fotos diarias de la nota:", len(daily["dias"]), nota_reg["horizontes"]["1m"])
     print("  muestra", {s: (out[s], tot[s]) for s in ("AAPL", "FN", "SAN.MC") if s in out})

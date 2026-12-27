@@ -183,7 +183,8 @@ function valCol(c) {
 /* ---------- fase 9 · calidad del beneficio y balance ---------- */
 const FIN_SECT = new Set(["Financial Services"]);
 const st3 = (v, ok, bad, hiGood = true) => (v == null ? "na" : hiGood ? (v >= ok ? "ok" : v < bad ? "bad" : "warn") : (v <= ok ? "ok" : v > bad ? "bad" : "warn"));
-const xx = (v, d = 1) => (v == null ? "—" : nf(v, d) + "×");
+const FIN_CAJA = /bank|insurance|capital markets|credit services|asset management|mortgage|financial conglomerates/i;   // = FIN de tesis.js
+const xx = (v, d = 1) => (v == null ? "—" : (v < 0 ? "−" : "") + nf(Math.abs(v), d) + "×");
 const pp = (v, d = 1) => (v == null ? "—" : `${sgn(v, d)} %`);
 function lastWith(rows, col) { for (let i = rows.length - 1; i >= 0; i--) if (rows[i][col] != null) return i; return -1; }
 /* métricas: [grupo, etiqueta, valor mostrado, estado, explicación, fuente] + valores en bruto para la lectura */
@@ -260,6 +261,12 @@ function quality(c) {
         M.nd <= 0 ? "ok" : st3(r.deuda_neta_ebitda, 2, 3.5, false), "Deuda total (incluye arrendamientos) menos caja, según Yahoo.", "Yahoo"); }
     if (fin) add("s", "Balance", '<span class="mu">no comparable en financieras</span>', "na", "En bancos y aseguradoras deuda y liquidez no se leen como en una industrial.", "");
     add("d", "Dilución", '<span class="mu">sin dato en la fuente</span>', "na", "Yahoo no da el histórico de acciones de las europeas.", "");
+  }
+  /* fase 28: en bancos, aseguradoras y gestoras la caja operativa mueve depósitos y préstamos: las métricas de caja no miden la calidad
+     del beneficio (JPM y SAN.MC, 27-dic: «conversión en caja −2,59×», «FCF / beneficio −1,60×» en rojo). Se quitan, como en la valoración. */
+  if (FIN_CAJA.test(r.industria || "")) {
+    for (const k of ["conv", "conv3", "acr", "fcf"]) M[k] = null;
+    return { items: out.filter((x) => !/Conversión en caja|Devengos|Flujo de caja libre|FCF/i.test(x.t)), M };
   }
   return { items: out, M };
 }
@@ -492,7 +499,9 @@ function reading(c) {
     if (j >= 0 && L[Q.bpa] != null && q[j][Q.bpa] != null) { M.gEps = chgAbs(L[Q.bpa], q[j][Q.bpa]); ev.push(`BPA diluido ${sgn(M.gEps, 1)} % interanual${L[Q.forma] === "10-K" ? " (aproximado)" : ""}.|${L[Q.forma] || "10-Q"}`); }
     const cq = cfoQ(q).slice(-4), bq = q.slice(-4).map((x) => x[Q.bn]);
     const okc = cq.filter((v) => v != null);
-    if (okc.length >= 2) {
+    /* fase 28: en bancos, aseguradoras y gestoras la caja operativa mueve depósitos y préstamos y no mide el beneficio (JPM, 27-dic:
+       «cubre solo -1,28 veces»); como en la valoración (tesis.js, FIN), no se leen */
+    if (okc.length >= 2 && !FIN_CAJA.test(r.industria || "")) {
       const pos = okc.filter((v) => v > 0).length;
       ev.push(`Caja operativa positiva en ${pos} de los ${okc.length} últimos trimestres con dato.|10-Q`);
       const sc = okc.reduce((a, b) => a + b, 0), sb = bq.filter((v, n) => cq[n] != null).reduce((a, b) => a + (b || 0), 0);
@@ -537,7 +546,7 @@ function reading(c) {
   if (QM.cv != null && QM.cv < 1) contra.push(`La caja no cubre los vencimientos de deuda de los próximos 12 meses (${nf(QM.cv, 1)}×): dependerá de refinanciar.`);
   if (QM.sbc != null && QM.sbc > 10) contra.push(`Pagos con acciones del ${nf(QM.sbc, 1)} % de las ventas: el flujo de caja libre los infla.`);
   if (QM.ndc != null && QM.ndc > 4) contra.push(`Deuda neta de ${nf(QM.ndc, 1)} años de caja operativa.`);
-  if (M.cr != null) (M.cr >= 1 ? interp : contra).push(M.cr >= 1 ? `El beneficio se convierte en caja (${nf(M.cr, 2)} veces en el último año).` : `La caja operativa cubre solo ${nf(M.cr, 2)} veces el beneficio del último año.`);
+  if (M.cr != null) (M.cr >= 1 ? interp : contra).push(M.cr >= 1 ? `El beneficio se convierte en caja (${nf(M.cr, 2)} veces en los últimos 4 trimestres).` : (M.cr < 0 ? "La caja operativa es negativa en los últimos 4 trimestres con beneficio positivo." : `La caja operativa cubre solo ${nf(M.cr, 2)} veces el beneficio de los últimos 4 trimestres.`));
   if (pv != null) {
     if (pv > 20 && sg != null && sec.crec_ventas != null && sg > sec.crec_ventas + 5) interp.push(`La prima frente a su sector (PER +${nf(pv, 0)} %) se apoya en un crecimiento mayor que el de su sector.`);
     else if (pv > 20) contra.push(`PER un ${nf(pv, 0)} % por encima de la mediana de su sector sin crecer claramente más.`);
@@ -840,7 +849,9 @@ function lecTecnico(r, m, cur = "") {
   if (!r || !r.veredicto) return `${LB("Sin lectura técnica")} (faltan precios).`;
   const v = r.veredicto.toLowerCase(), cv = r.veredicto === "Alcista" ? "pos" : r.veredicto === "Bajista" ? "neg" : "";
   const mm = r.sobre_mm200 == null ? "" : r.sobre_mm200 === true ? `, con el precio ${LB("sobre", "pos")} su media de 200 sesiones` : `, con el precio ${LB("bajo", "neg")} su media de 200 sesiones`;
-  if (m) return `Técnico ${LB(v, cv)}${mm}. ${lecMurphy(m, cur)} Sin ventaja demostrada.`;
+  /* fase 28: con lectura de Murphy, ella abre la frase (es la que usan la estrategia y el PDF); el veredicto corto del screener va
+     después y con su nombre (AVGO, 27-dic: «Técnico neutral… tendencia alcista en diario y en semanal») */
+  if (m) return `${lecMurphy(m, cur)} Señal corta del screener (medias y RSI): ${LB(v, cv)}${mm}. Sin ventaja demostrada.`;
   const rsi = r.rsi == null ? "" : r.rsi > 70 ? `; ${LB(`RSI ${nf(r.rsi, 0)}: sobrecompra`, "warn")}, el impulso puede agotarse` : r.rsi < 30 ? `; ${LB(`RSI ${nf(r.rsi, 0)}: sobreventa`, "warn")}, el impulso puede girar` : `; RSI ${nf(r.rsi, 0)}, sin extremos`;
   const ra = r.r1a == null ? "" : ` En un año, ${LB(`${sgn(r.r1a, 0)} %`, r.r1a >= 0 ? "pos" : "neg")}.`;
   return `Técnico ${LB(v, cv)}${mm}${rsi}.${ra} Filtro sin ventaja demostrada.`;
@@ -874,8 +885,10 @@ function lecMurphy(m, cur = "") {
   }
   const fi = m.fr_indice, fs = m.fr_sector;
   if (fi || fs) {
-    const one = (f, ref) => `${LB(f.sube ? "mejor" : "peor", f.sube ? "pos" : "neg")} que ${ref} (${sgn(f.c3m, 1)} % en 3 meses)`;
-    p.push(`Fuerza relativa: ${[fi && one(fi, m.ref_nombre || "su índice"), fs && one(fs, "su sector")].filter(Boolean).join(" y ")}.`);
+    /* fase 28: «mejor/peor» es la línea de fuerza relativa frente a su media de 50 sesiones, no el cambio de 3 meses; dicho junto
+       a un +11,6 % parecía contradictorio (KO, 27-dic). Se nombran las dos cosas por separado. */
+    const one = (f, ref) => `${`frente a ${ref}`.replace("frente a el ", "frente al ")} ${LB(f.sube ? "al alza" : "a la baja", f.sube ? "pos" : "neg")} (línea ${f.sube ? "sobre" : "bajo"} su media de 50 sesiones; ${sgn(f.c3m, 1)} % en 3 meses)`;
+    p.push(`Fuerza relativa ${[fi && one(fi, m.ref_nombre || "su índice"), fs && one(fs, "su sector")].filter(Boolean).join(" y ")}.`);
   }
   return p.join(" ");
 }
@@ -898,7 +911,7 @@ function tabMurphy(m, cur = "", res = null) {
     ["Retroceso 33-50-66 %", t ? `${nf(t.pct, 0)} %` : "sin tramo claro", "cap. 4, p. 112"],
     ["Osciladores (RSI 14)", m.rsi?.v != null ? `${nf(m.rsi.v, 1)} · umbrales ${m.rsi.alto}/${m.rsi.bajo}` : "—", "cap. 10, pp. 266-268"],
     ["Divergencias", m.rsi?.div ? `${m.rsi.div.tipo} ${m.rsi.div.confirmada ? "confirmada" : "sin confirmar"} (${fmtDate(m.rsi.div.f1)} y ${fmtDate(m.rsi.div.f2)})` : "ninguna en 60 días", "cap. 10, pp. 266-269"],
-    ["Fuerza relativa", [m.fr_indice && `índice ${m.fr_indice.sube ? "mejor" : "peor"} (${sgn(m.fr_indice.c3m, 1)} %)`, m.fr_sector && `sector ${m.fr_sector.sube ? "mejor" : "peor"} (${sgn(m.fr_sector.c3m, 1)} %)`].filter(Boolean).join(" · ") || "—", "cap. 17, pp. 446-447"]];
+    ["Fuerza relativa", [m.fr_indice && `índice ${m.fr_indice.sube ? "al alza" : "a la baja"} (${sgn(m.fr_indice.c3m, 1)} % en 3 m)`, m.fr_sector && `sector ${m.fr_sector.sube ? "al alza" : "a la baja"} (${sgn(m.fr_sector.c3m, 1)} % en 3 m)`].filter(Boolean).join(" · ") || "—", "cap. 17, pp. 446-447"]];
   const lis = `<div class="apu-s" style="margin-top:8px">Lista de comprobación de Murphy (cap. 19, p. 476)</div><div class="rsk-scroll"><table class="ft inf-t"><tbody>${lista.map(([a, b, c]) => `<tr><td>${a}</td><td>${esc(b)}</td><td class="hint">${c}</td></tr>`).join("")}</tbody></table></div>
     <div class="hint">No cubierto todavía: volumen, huecos, figuras de precio, ondas de Elliott, Fibonacci, ciclos, punto y figura y opinión contraria. Konkorde no está en Murphy: sin lectura en el informe (sigue en el gráfico).</div>`;
   const P = m.plan, nr = res ? daysTo(res) : null;
@@ -1045,10 +1058,13 @@ function hechosHz({ r, E, mur, B, m, ev, ins, insOk = true, insErr = false, sm, 
     nos12: n12 ? { px: n12, up: (n12 / P - 1) * 100 } : null, obj,
     semanal: mur?.semanal || null, diaria: mur?.diaria || null,
     sop: mur?.soporte?.p ?? null, res: mur?.resistencia?.p ?? null, rompe: mur?.resistencia?.rompe ?? null,
-    rr: mur?.plan?.rr ?? null, stop: mur?.plan?.stop ?? null, riesgoPct: mur?.plan?.riesgo_pct ?? null, ultMin: mur?.ult_min?.p ?? null,
+    opcUS: r.region ? r.region === "EE. UU." : !String(r.sym || "").includes("."), rr: mur?.plan?.rr ?? null, stop: mur?.plan?.stop ?? null, riesgoPct: mur?.plan?.riesgo_pct ?? null, ultMin: mur?.ult_min?.p ?? null,
     fechaP: r?.fecha_precio || null, edadP: r?.fecha_precio ? -daysTo(r.fecha_precio) : null,   /* 25: motor de decisión */
     ev: { fecha: ev?.fecha || null, dias, momento: ev?.momento || null, mov, hab, nReac: ev?.nReac || 0, k: mov != null && hab ? mov / hab : null },
-    largo: E && !E.na ? { g: E.gi?.g ?? null, h: E.cg ?? null, above: !!E.gi?.above, below: !!E.gi?.below } : null, bal: B?.ver || null,
+    /* fase 28: gm = crecimiento medio del camino de la valoración 2.0 (consenso que converge a su base); con él se compara lo que
+       pide el precio, como hace la propia valoración (ASML, 27-dic: base +13 % sobre el precio y largo plazo «en contra» por comparar
+       solo con la historia) */
+    largo: E && !E.na ? { g: E.gi?.g ?? null, h: E.cg ?? null, gm: Array.isArray(E.camino) && E.camino.length === 5 ? ((E.camino.reduce((a, x) => a * (1 + x / 100), 1)) ** (1 / 5) - 1) * 100 : null, above: !!E.gi?.above, below: !!E.gi?.below } : null, bal: B?.ver || null,
     us: !!r && !String(r.sym || "").includes("."),
     insOk: !!insOk, insErr: !!insErr,
     ins: ins ? { nc: ins.n_compras || 0, nv: ins.n_ventas || 0, c: ins.compras || 0, v: ins.ventas || 0, vp: ins.ventas_plan || 0, quien: ins.compradores || 0, racimo: !!ins.racimo } : null,
@@ -1082,12 +1098,12 @@ function conclusionHz(F) {
   const L = F.largo;
   let ll = "sin datos", lf = "Sin escenarios por flujo de caja para este valor.";
   if (L && (L.g != null || L.above || L.below)) {
-    const pide = L.g != null && L.h != null ? L.g - L.h : null;
+    const ref = L.gm ?? L.h, pide = L.g != null && ref != null ? L.g - ref : null;
     const contra = L.above || (pide != null && pide >= 2) || F.bal === "Rompe";
     const favor = !contra && (L.below || (pide != null && pide <= -2)) && F.bal === "Aguanta";
     ll = contra ? "en contra" : favor ? "a favor" : "mixta";
     const q = L.above ? "ni creciendo un 60 % al año llegaría al precio" : L.below ? "incluso cayendo un 30 % al año valdría más que el precio" :
-      `el precio pide crecer un ${LB(`${sgn(L.g, 1)} %`)} al año 5 años${L.h != null ? ` frente al ${sgn(L.h, 1)} % de su historia` : ""}`;
+      `el precio pide crecer un ${LB(`${sgn(L.g, 1)} %`)} al año 5 años${L.gm != null ? ` frente al ${sgn(L.gm, 1)} % que espera la valoración (consenso y reglas${L.h != null ? `; su historia: ${sgn(L.h, 1)} %` : ""})` : L.h != null ? ` frente al ${sgn(L.h, 1)} % de su historia` : ""}`;
     lf = `${LB(ll.charAt(0).toUpperCase() + ll.slice(1), HZCLS[ll])}: ${q}; ${F.bal ? `balance que ${F.bal === "Aguanta" ? "aguanta" : F.bal === "Tensión" ? "entra en tensión" : "rompe"} con el beneficio −30 %` : "balance sin prueba (banco, aseguradora o sin datos)"}.`;
   }
   out.push({ id: "largo", t: "Largo plazo", l: ll, f: lf, pts: [] });
@@ -1119,7 +1135,7 @@ function contradiccionesHz(F, C) {
   if (H["12m"].l !== w12) bad.push(`12 meses: lectura «${H["12m"].l}» y los puntos dan «${w12}» (${s})`);
   const L = F.largo;
   if (L && (L.g != null || L.above || L.below)) {
-    const p = L.g != null && L.h != null ? L.g - L.h : null;
+    const p = L.g != null && (L.gm ?? L.h) != null ? L.g - (L.gm ?? L.h) : null;
     const c = L.above || F.bal === "Rompe" || (p != null && p >= 2), f = !c && F.bal === "Aguanta" && (L.below || (p != null && p <= -2));
     const wl = c ? "en contra" : f ? "a favor" : "mixta";
     if (H.largo.l !== wl) bad.push(`largo plazo: lectura «${H.largo.l}» y los datos dan «${wl}»`);
@@ -1162,7 +1178,7 @@ function motorDecision(F, C, T) {
   const alt = [
     ["Comprar ahora", F.rr != null ? `recompensa/riesgo ${nf(F.rr, 1)} : 1${F.stop != null ? ` · protección ${nf(F.stop, 2)}` : ""}${F.res != null ? ` · objetivo ${nf(F.res, 2)}` : ""}` : "sin plan medible", k === "compra" ? "Elegida" : "Descartada"],
     ["Comprar en la ruptura", F.res != null ? `cierre > ${nf(F.rompe, 2)} o 2 cierres > ${nf(F.res, 2)}; recalcular el plan` : "sin resistencia en 12 meses", k === "ruptura" ? "Elegida" : F.res != null ? "Condicionada" : "No aplica"],
-    (() => { const M = F._nat; if (!M || !M.est) return ["Opciones sobre resultados", M?.motivo || "cadena fiable a 30 días o menos de resultados", "Pendiente"];
+    (() => { const M = F._nat; if (!M || !M.est) return ["Opciones sobre resultados", M?.motivo || "cadena fiable a 30 días o menos de resultados", M?.noUS ? "No disponible" : "Pendiente"];
       return ["Opciones sobre resultados", `${M.est} (${M.dir}, volatilidad ${M.vol}, ${nf(M.k, 2)} veces lo habitual): ${M.det}; ${M.riesgo}. Sin ventaja demostrada`, M.est === "No operar" ? "No aplica" : "Alternativa"]; })(),
     ["Vender en corto", "cuenta de efectivo: no permite cortos", "No disponible"],
     ["No operar", "0 de riesgo nuevo", ["viejos", "evento", "nada"].includes(k) ? "Elegida" : "Alternativa"],
@@ -1172,7 +1188,7 @@ function motorDecision(F, C, T) {
   if (F.ultMin != null) cal.push(["Cada cierre", `precio frente a ${nf(F.ultMin, 2)}`, `cierre < ${nf(F.ultMin, 2)}`, "tendencia girada: cancelar el escenario alcista; salir si se tiene", "neg"]);
   if (F.ev.fecha && F.ev.dias != null && F.ev.dias >= 0) {
     const ini = new Date(new Date(F.ev.fecha + "T00:00:00Z").getTime() - 30 * 864e5).toISOString().slice(0, 10);
-    if (F.ev.dias > 30) cal.push([fmtDate(ini), "primera lectura de opciones", "movimiento ≥ 1,2 / ≤ 0,8 veces el habitual", "riesgo del evento alto / bajo", "warn"]);
+    if (F.ev.dias > 30 && F.opcUS !== false) cal.push([fmtDate(ini), "primera lectura de opciones", "movimiento ≥ 1,2 / ≤ 0,8 veces el habitual", "riesgo del evento alto / bajo", "warn"]);
     cal.push([fmtDate(F.ev.fecha), "resultados: margen, guía y reacción", `reacción mayor que ${F.ev.hab ? `± ${nf(F.ev.hab, 1)} %` : "lo habitual"}`, "revisar la tesis y el tamaño", "warn"]);
   }
   return { k, t: DEC[k][0], sub: DEC[k][1], cls: DEC[k][2], why, tengo, alt, cal, contra, T: ["compra", "ruptura"].includes(k) ? T : null };
@@ -1195,6 +1211,8 @@ function contradiccionesDec(F, C, D) {
 const NAT = { "bajista|baja": "Vertical bajista a débito", "bajista|moderada": "No operar", "bajista|alta": "Vertical bajista a crédito", "neutral|baja": "Comprar straddle", "neutral|moderada": "No operar", "neutral|alta": "Comprar mariposa en el dinero", "alcista|baja": "Vertical alcista a débito", "alcista|moderada": "Solo la acción", "alcista|alta": "Vertical alcista a crédito" };
 function mapaNatenberg(F, o) {
   const dir = F.diaria === "alcista" && F.semanal !== "bajista" ? "alcista" : F.diaria === "bajista" && F.semanal !== "alcista" ? "bajista" : "neutral";
+  /* fase 28: el módulo de opciones solo lee valores de EE. UU.; fuera no se promete una lectura que nunca llegará (SAN.MC, 27-dic) */
+  if (F.opcUS === false) return { dir, vol: null, est: null, noUS: true, motivo: "sin opciones en el screener: la cadena solo se lee para valores de EE. UU." };
   if (!o || !o.fiable || F.ev.mov == null) return { dir, vol: null, est: null, motivo: "sin cadena de opciones fiable (se lee con resultados a 30 días o menos, solo EE. UU.)" };
   if (!F.ev.hab) return { dir, vol: null, est: null, motivo: `sin previsión: solo ${F.ev.nReac || 0} reacciones previas (hacen falta 4)` };
   const k = F.ev.mov / F.ev.hab, vol = k >= 1.2 ? "alta" : k <= 0.8 ? "baja" : "moderada";
@@ -1372,7 +1390,11 @@ function criterios(c, o) {
   const w = o.rows ? o.rows.filter((x) => x.v != null).sort((a, b) => a.v - b.v)[0] : null;
   add("Peor stress test", !w ? null : [w.ver === "Rompe" ? "mal" : w.ver === "Tensión" ? "ojo" : "bien", `${w.e.etiqueta || w.e.nombre}${w.q === 0.5 ? " (estimado: no cotizaba)" : ""}: ${sgn(w.v, 0)} % (su bolsa ${w.ref == null ? "—" : sgn(w.ref, 0) + " %"})`]);
   add("Riesgo de su bolsa (3 meses)", !o.h3 ? null : !o.h3.validado ? ["sd", `${o.h3.nombre}: sin modelo validado`] : [/alerta/i.test(o.h3.regimen) ? "mal" : /normal/i.test(o.h3.regimen) ? "bien" : "ojo", `${o.h3.nombre}: ${o.h3.regimen.toLowerCase()} (${nf(o.h3.p, 0)} % frente a ${nf(o.h3.base, 0)} % de media)`]);
-  add("Técnico", !r.veredicto ? null : [r.veredicto === "Alcista" ? "bien" : r.veredicto === "Bajista" ? "mal" : "neutro", `${r.veredicto.toLowerCase()}${r.rsi != null ? ` · RSI ${nf(r.rsi, 0)}` : ""}`]);
+  /* fase 28: un solo técnico en el informe. Con lectura de Murphy (la que usa la estrategia) manda ella; sin ella, el veredicto
+     corto del screener (27-dic, TER: «neutral» en la lista y «bajista en diario y semanal» en la estrategia) */
+  const mu = c.d?.murphy, rsiT = (x) => (x != null ? ` · RSI ${nf(x, 0)}` : "");
+  if (mu?.diaria && mu?.semanal) add("Técnico", [mu.diaria === "alcista" && mu.semanal !== "bajista" ? "bien" : mu.diaria === "bajista" && mu.semanal === "bajista" ? "mal" : "neutro", `Murphy: diaria ${mu.diaria}, semanal ${mu.semanal}${rsiT(mu.rsi ?? r.rsi)}`]);
+  else add("Técnico", !r.veredicto ? null : [r.veredicto === "Alcista" ? "bien" : r.veredicto === "Bajista" ? "mal" : "neutro", `${r.veredicto.toLowerCase()}${rsiT(r.rsi)}`]);
   return out;
 }
 function escenBar(E, r) {
