@@ -1262,6 +1262,16 @@ def revision_f28(pg, base):
         p2.set_content(h)
         p2.wait_for_timeout(300)
         txt = p2.evaluate("document.body.innerText")
+        # 28-dic (AAPL): «CONDICIONADA» no cabía con la letra del equipo de Borja. Con letras anchas y cada decisión posible,
+        # ningún texto que se ajusta (.fit) ni cifra de las tarjetas se sale de su recuadro
+        sale = p2.evaluate("""(labs) => { const st = document.createElement('style'); st.textContent = 'body{font-family:Verdana,"DejaVu Sans",Arial,sans-serif !important}'; document.head.appendChild(st);
+            const out = [], v = document.querySelector('.verd .v'), fs0 = v ? v.getAttribute('style') || '' : '';
+            const ancho = (e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect().width; };
+            for (const l of labs) { if (v) { v.textContent = l; v.setAttribute('style', fs0); } window.fitPdf && window.fitPdf();
+              document.querySelectorAll('.verd .v, .kpi .v, .big').forEach((e) => { const cs = getComputedStyle(e), caja = e.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+                if (ancho(e) > caja + 1) out.push(l + ': ' + e.textContent.slice(0, 30)); }); }
+            return [...new Set(out)]; }""", ["NO OPERAR", "CONDICIONADA", "COMPRAR POR REGLAS"])
+        check(f"28 {sym}: con letras anchas y cualquier decisión, ningún texto se sale de su recuadro", not sale, str(sale[:3]))
         solapes = p2.evaluate("""() => { const out = []; document.querySelectorAll('svg').forEach((sv) => { const t = [...sv.querySelectorAll('text.pl, text.pv, text.arwb')].map((e) => e.getBoundingClientRect()).filter((r) => r.width);
             for (let i = 0; i < t.length; i++) for (let j = i + 1; j < t.length; j++) { const a = t[i], c = t[j]; if (a.left < c.right - 1 && c.left < a.right - 1 && a.top < c.bottom - 1 && c.top < a.bottom - 1) out.push(i + '-' + j); } }); return out; }""")
         p2.close()

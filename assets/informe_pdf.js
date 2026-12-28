@@ -123,6 +123,12 @@ function svgPuente(E, obj, P, cur) {
   return s.join("");
 }
 
+/* fase 28 (28-dic, AAPL: «CONDICIONADA» se salía del recuadro con la letra del equipo de Borja): el tamaño sale de la palabra más
+   larga con un margen para letras anchas (Arial negrita ≈ 0,78 em por mayúscula) y, al abrir el documento, FIT reduce cualquier
+   «.fit» que aún no quepa, sea cual sea la letra instalada */
+const fsDec = (t) => Math.max(14, Math.min(25, Math.floor(176 / (Math.max(...String(t).toUpperCase().split(/\s+/).map((w) => w.length)) * 0.78))));
+const FIT = "<script>window.fitPdf=()=>document.querySelectorAll('.fit').forEach((e)=>{let f=parseFloat(getComputedStyle(e).fontSize);while(e.scrollWidth>e.clientWidth+1&&f>9){f-=0.5;e.style.fontSize=f+'px';}});window.fitPdf();<\/script>";
+
 /* ---------- las 4 páginas ---------- */
 async function html(sym) {
   const Pd = window.SCRPdf, Z = window.SCRConclusion;
@@ -144,7 +150,7 @@ async function html(sym) {
     mn: [A0, A1].map(([, v]) => (v.beneficio_neto != null ? (v.beneficio_neto / v.ventas) * 100 : null)), v1: A1[1].ventas, v0: A0[1].ventas } : null;
   const n = (k) => cr.filter((x) => x[1] === k).length;
   const kd = D.cls === "ok" ? "g" : D.cls === "te" ? "a" : "r";
-  const verd = `<div class="verd" style="border-color:${kd === "g" ? "#0f8a5f" : kd === "a" ? "#b9770e" : "#c0392b"};background:${kd === "g" ? "#eef8f3" : kd === "a" ? "#fdf6e9" : "#fdf1ef"}"><div class="t ${kd}">DECISIÓN HOY · REGLAS</div><div class="v ${kd}">${esc(D.t.toUpperCase())}</div><div class="s"><b>Por qué:</b> ${D.why}</div></div>`;
+  const verd = `<div class="verd" style="border-color:${kd === "g" ? "#0f8a5f" : kd === "a" ? "#b9770e" : "#c0392b"};background:${kd === "g" ? "#eef8f3" : kd === "a" ? "#fdf6e9" : "#fdf1ef"}"><div class="t ${kd}">DECISIÓN HOY · REGLAS</div><div class="v ${kd} fit" style="font-size:${fsDec(D.t)}px">${esc(D.t.toUpperCase())}</div><div class="s"><b>Por qué:</b> ${D.why}</div></div>`;
   const flow = `<div class="flow">
       <div class="fbox tint-b"><b class="h b">Hoy · ${nf(F.P, 2)}</b>${esc(D.t)}: ${esc(D.sub)}.</div><div class="arr">→</div>
       <div class="stack">
@@ -234,7 +240,7 @@ async function html(sym) {
         <div class="card"><h2><span class="n">D</span> Método y control</h2><ul class="t"><li>Un solo precio de referencia (${nf(F.P, 2)}, cierre del ${fmtDate(F.fechaP)}) para todos los porcentajes.</li><li>Crecimientos previstos calculados frente a las ventas reales, nunca el campo de la fuente.</li><li>Margen de caja = flujo operativo − inversión − pagos en acciones, sobre ventas.</li><li>Cada frase se comprueba contra su dato en todo el universo antes de publicar.</li><li>Ninguna regla técnica ni de opciones tiene ventaja demostrada.</li></ul><div class="note" style="margin-top:6px">Fuentes: SEC EDGAR, Yahoo Finance vía yfinance (uso personal), módulos del screener. Murphy, <i>Análisis técnico de los mercados financieros</i>; Natenberg, <i>Option Volatility and Pricing</i>. Reglas fijas; no es asesoramiento financiero.</div></div></div>
       <div class="cols2"><div class="card"><h2><span class="n">E</span> Trimestres <small>SEC 10-Q / 10-K</small></h2>${qT}</div><div class="card"><h2><span class="n">F</span> Consenso de BPA</h2>${bpaT}</div></div></div>
     ${foot(`Informe generado el ${fmtDate(new Date().toISOString().slice(0, 10))} · 4 páginas`, 4)}</section>`;
-  return `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Informe ${esc(r.sym)} · ${new Date().toISOString().slice(0, 10)}</title><style>${CSS}</style></head><body>${p1}${p2}${p3}${p4}</body></html>`;
+  return `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Informe ${esc(r.sym)} · ${new Date().toISOString().slice(0, 10)}</title><style>${CSS}.fit{white-space:normal;overflow-wrap:normal;overflow:hidden}</style></head><body>${p1}${p2}${p3}${p4}${FIT}</body></html>`;
 }
 async function imprimir(sym) {
   let h;
