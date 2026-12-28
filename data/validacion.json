@@ -1,5 +1,5 @@
 {
- "generado": "2026-12-27T23:57:29+00:00",
+ "generado": "2026-12-28T01:22:34+00:00",
  "ficheros": {
   "macro.json": {
    "estado": "ok",
@@ -100,7 +100,7 @@
   },
   "news_cache.json": {
    "estado": "ok",
-   "detalle": "4453 entradas"
+   "detalle": "4455 entradas"
   },
   "sec_cache.json": {
    "estado": "ok",
