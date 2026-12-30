@@ -55,3 +55,17 @@ def test_largo_plazo_frente_a_lo_que_espera_la_valoracion():
     x = run(caso(r={"sym": "ASML.AS", "precio": 1271.8}, E=E))
     hz = {h["id"]: h for h in x["C"]["hz"]}
     assert hz["largo"]["l"] == "a favor" and "que espera la valoración" in txt(hz["largo"]["f"]) and x["bad"] == []
+
+
+def test_indice_incompleto_conserva_el_publicado():
+    # 30-dic: el Nasdaq-100 llegó vacío (Wikipedia movió la tabla) y el universo lo perdió en silencio
+    rows = {f"S{i}": {"indices": ["S&P 500"]} for i in range(500)}
+    rows.update({f"N{i}": {"indices": ["Nasdaq-100"]} for i in range(3)})
+    for k, m in F.MINIMOS.items():
+        if k not in ("S&P 500", "Nasdaq-100"):
+            rows.update({f"{k}{i}": {"indices": [k]} for i in range(m)})
+    pub = [{"sym": "ANT", "indices": ["Nasdaq-100"]}, {"sym": "S1", "indices": ["S&P 500", "Nasdaq-100"]}]
+    F.ERRORS.clear()
+    assert F.minimos_indices(rows, pub) == ["Nasdaq-100"]
+    assert "Nasdaq-100" in rows["ANT"]["indices"] and "Nasdaq-100" in rows["S1"]["indices"]
+    assert any(e["serie"] == "Nasdaq-100" for e in F.ERRORS)

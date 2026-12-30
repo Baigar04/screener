@@ -226,18 +226,27 @@ def universe():
             rows[s] = {"indices": ["S&P 500"], "gics_sector": r.get("GICS Sector"), "gics_industry": r.get("GICS Sub-Industry")}
     except Exception as e:  # noqa: BLE001
         ERRORS.append({"fuente": "Wikipedia", "serie": "S&P 500", "motivo": str(e)[:200]})
-    try:
-        html = get("https://en.wikipedia.org/wiki/Nasdaq-100").decode()
+    # 30-dic-2026: Wikipedia sacó la tabla de componentes de «Nasdaq-100» a «List of NASDAQ-100 companies» y el universo se quedó
+    # sin el Nasdaq-100 sin avisar (no había excepción: simplemente no encontraba tabla). Se prueba la página nueva y la antigua.
+    n0 = 0
+    for url in ("https://en.wikipedia.org/wiki/List_of_NASDAQ-100_companies", "https://en.wikipedia.org/wiki/Nasdaq-100"):
+        try:
+            html = get(url).decode()
+        except Exception as e:  # noqa: BLE001
+            log("Nasdaq-100:", url, str(e)[:80])
+            continue
         for t in pd.read_html(io.StringIO(html)):
-            cols = [str(c) for c in t.columns]
-            tc = next((c for c in cols if c.lower() in ("ticker", "symbol")), None)
+            tc = next((c for c in map(str, t.columns) if c.lower() in ("ticker", "symbol")), None)
             if tc and len(t) > 80:
-                for s in t[tc].astype(str):
-                    s = s.replace(".", "-")
-                    rows.setdefault(s, {"indices": []})["indices"].append("Nasdaq-100")
+                for x in t[tc].astype(str):
+                    x = x.strip().replace(".", "-")
+                    if TICKER_OK.match(x):
+                        rows.setdefault(x, {"indices": []})["indices"].append("Nasdaq-100")
+                        n0 += 1
                 break
-    except Exception as e:  # noqa: BLE001
-        ERRORS.append({"fuente": "Wikipedia", "serie": "Nasdaq-100", "motivo": str(e)[:200]})
+        if n0:
+            log("Nasdaq-100:", n0, "de", url)
+            break
     try:
         html = get("https://en.wikipedia.org/wiki/List_of_S%26P_400_companies").decode()
         df = pd.read_html(io.StringIO(html), attrs={"id": "constituents"})[0] if 'id="constituents"' in html else \
@@ -305,7 +314,37 @@ def universe():
             t = line.split("#")[0].strip().upper()
             if t:
                 rows.setdefault(t, {"indices": []})["indices"].append("Mi lista")
+    minimos_indices(rows)
     return rows
+
+
+MINIMOS = {"S&P 500": 480, "Nasdaq-100": 95, "S&P 400": 380, "S&P 600": 570, "FTSE 250": 230, "STOXX 600": 500}
+
+
+def minimos_indices(rows, publicado=None):
+    """Una fuente de índice que devuelve menos miembros de los que tiene el índice ha cambiado de formato (Nasdaq-100, 30-dic).
+    En vez de perder esos valores en silencio: alarma en el registro y en los errores, y se conservan los miembros de ese índice
+    del último universo publicado."""
+    n = {k: sum(k in (d.get("indices") or []) for d in rows.values()) for k in MINIMOS}
+    faltan = [k for k, m in MINIMOS.items() if n[k] < m]
+    log("Miembros por índice:", n)
+    if not faltan:
+        return []
+    if publicado is None:
+        try:
+            publicado = json.loads(get(SITE + "data/universe.json", 60)).get("filas") or []
+        except Exception as e:  # noqa: BLE001
+            publicado = []
+            log("Sin universo publicado para conservar índices:", str(e)[:80])
+    for k in faltan:
+        prev = [r["sym"] for r in publicado if k in (r.get("indices") or [])]
+        for s in prev:
+            d = rows.setdefault(s, {"indices": []})
+            if k not in d["indices"]:
+                d["indices"].append(k)
+        ERRORS.append({"fuente": "Wikipedia", "serie": k, "motivo": f"solo {n[k]} miembros (mínimo {MINIMOS[k]}); se conservan los {len(prev)} del universo publicado"})
+        log(f"ALARMA índice {k}: {n[k]} miembros (mínimo {MINIMOS[k]}); se conservan {len(prev)} del universo publicado")
+    return faltan
 
 
 # ------------------------------------------------------------------ precios y técnico

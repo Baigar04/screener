@@ -1289,6 +1289,16 @@ def revision_f28(pg, base):
     check("28: revisión comprobada en al menos 4 valores", hechos >= 4, str(hechos))
 
 
+def indices_completos(pg, base):
+    """30-dic: el universo perdió el Nasdaq-100 sin avisar (Wikipedia movió la tabla). Cada índice con sus miembros."""
+    pg.goto(base + "#/hoy")
+    pg.wait_for_timeout(800)
+    n = pg.evaluate("fetch('data/universe.json').then(r => r.json()).then(d => { const c = {}; for (const r of d.filas) for (const i of r.indices || []) c[i] = (c[i] || 0) + 1; return c; })")
+    print(f"     ÍNDICES {n}", flush=True)
+    for k, m in (("S&P 500", 480), ("Nasdaq-100", 95), ("S&P 400", 380), ("S&P 600", 570), ("STOXX 600", 500)):
+        check(f"índices: {k} con sus miembros (≥ {m})", (n.get(k) or 0) >= m, str(n.get(k)))
+
+
 def europa_f13(pg, base):
     """Fase 13: un valor europeo con cuentas ESEF muestra la tabla y su historia de múltiplos anual."""
     pg.goto(base + "#/hoy")
@@ -1412,7 +1422,7 @@ def main():
         errs = []
         where = ["inicio"]
         pg.on("pageerror", lambda e: errs.append(f"{where[0]}: {e}"))
-        for fn in (fichas, navegacion, movil, fase2, tanda2, fase5, fase6, fase7, fase9, diseno1, diseno3, ranking, grafico, riesgo, geopolitica, escenarios, r1, r2, r3, r4, radar, contagio, ra4, fuentes, interfaz_f4, interfaz_f5, riesgo_f6, anchos, cartera_n, multiplos_f9, robustez_f10, area_vieja, europa_f13, informe_15a, stress_f16, mercado_f17, opciones_f18, lectura_f19, valoracion_f20, murphy_f21, conclusion_f22, datos_f23, valoracion_f24, decision_f25, pdf_f27, revision_f28):
+        for fn in (fichas, navegacion, movil, fase2, tanda2, fase5, fase6, fase7, fase9, diseno1, diseno3, ranking, grafico, riesgo, geopolitica, escenarios, r1, r2, r3, r4, radar, contagio, ra4, fuentes, interfaz_f4, interfaz_f5, riesgo_f6, anchos, cartera_n, multiplos_f9, robustez_f10, area_vieja, europa_f13, informe_15a, stress_f16, mercado_f17, opciones_f18, lectura_f19, valoracion_f20, murphy_f21, conclusion_f22, datos_f23, valoracion_f24, decision_f25, pdf_f27, revision_f28, indices_completos):
             try:
                 fn(pg, base)
             except Exception as e:  # noqa: BLE001
