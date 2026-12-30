@@ -138,13 +138,15 @@ jobs:
           sys.path.insert(0, "scripts")
           from fetch_equities import get
           import json
-          for url, h in (("https://api.nasdaq.com/api/quote/list-type/nasdaq100", {"User-Agent": "Mozilla/5.0", "Accept": "application/json"}),):
+          html = ""
+          for u in ("https://en.wikipedia.org/wiki/List_of_NASDAQ-100_companies", "https://en.wikipedia.org/wiki/List_of_Nasdaq-100_companies", "https://en.wikipedia.org/wiki/Nasdaq-100_companies"):
               try:
-                  rq = urllib.request.Request(url, headers=h); d = json.loads(urllib.request.urlopen(rq, timeout=30).read())
-                  rows = (d.get("data") or {}).get("data", {}).get("rows") or []
-                  print("NASDAQ API", len(rows), [r.get("symbol") for r in rows[:5]], "ANT" in [r.get("symbol") for r in rows], list(rows[0].keys()) if rows else d)
-              except Exception as e: print("NASDAQ API error", e)
-          html = get("https://en.wikipedia.org/wiki/List_of_Nasdaq-100_companies").decode()
+                  html = get(u).decode(); print("OK", u); break
+              except Exception as e: print("FALLA", u, e)
+          for u in ("https://www.invesco.com/us/financial-products/etfs/holdings/main/holdings/0?audienceType=Investor&action=download&ticker=QQQ", "https://www.slickcharts.com/nasdaq100"):
+              try:
+                  b = get(u); print("OK", u, len(b), b[:300])
+              except Exception as e: print("FALLA", u, e)
           print("bytes", len(html))
           for i, t in enumerate(pd.read_html(io.StringIO(html))):
               print("TABLA", i, len(t), [str(c) for c in t.columns][:8])
