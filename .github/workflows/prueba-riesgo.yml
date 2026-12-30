@@ -129,6 +129,20 @@ jobs:
           SEC_UA: ${{ secrets.SEC_UA }}
           TIINGO_KEY: ${{ secrets.TIINGO_KEY }}
         run: SONDA2=$([[ "${{ inputs.pasos }}" == *sonda2* ]] && echo 1 || echo '') python scripts/sonda_historico.py
+      - name: Diagnóstico del Nasdaq-100 en Wikipedia
+        if: contains(inputs.pasos, 'ndx')
+        continue-on-error: true
+        run: |
+          python - <<'PY'
+          import io, sys, urllib.request, pandas as pd
+          sys.path.insert(0, "scripts")
+          from fetch_equities import get
+          html = get("https://en.wikipedia.org/wiki/Nasdaq-100").decode()
+          print("bytes", len(html))
+          for i, t in enumerate(pd.read_html(io.StringIO(html))):
+              print("TABLA", i, len(t), [str(c) for c in t.columns][:8])
+              if len(t) > 50: print("  primeras", t.head(3).to_dict("records")); print("  ANT" , any("ANT" == str(v) for v in t.astype(str).values.ravel()))
+          PY
       - name: Datos publicados para revisar informes (fase 28)
         if: contains(inputs.pasos, 'revision')
         continue-on-error: true
